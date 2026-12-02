@@ -21,6 +21,7 @@ import { PileViewer } from './ui/pileViewer';
 import { DeckOverlay } from './ui/deckOverlay';
 import { PassiveSlotsUI } from './ui/passiveSlotsUI';
 import { MenuUI, type MenuPick } from './ui/menuUI';
+import { PauseUI, type PauseAction } from './ui/pauseUI';
 
 /**
  * 画面缩放（自适应全屏）。
@@ -246,6 +247,47 @@ async function main() {
   // 标题 → 难度 → 机体 → 对局，三步分屏由 MenuUI 内部管理
   const menuUI = new MenuUI(document.body, (pick) => startRun(pick));
 
+  /*
+   * 暂停界面。
+   *
+   * 暂停期间必须真的冻结逻辑 —— 用一个 marked 变量挡住主循环，
+   * 而不是只盖一层 DOM。否则玩家暂停后回来发现被打掉了残机。
+   */
+  let paused = false;
+
+  const pauseUI = new PauseUI(document.body, (action: PauseAction) => {
+    switch (action) {
+      case 'resume':
+        paused = false;
+        pauseUI.close();
+        break;
+      case 'restart':
+        paused = false;
+        pauseUI.close();
+        startRun({ difficulty: menuUI.currentPick.difficulty, characterId: menuUI.currentPick.characterId });
+        break;
+      case 'title':
+        paused = false;
+        pauseUI.close();
+        gameStarted = false;
+        world.flow.toMenu();
+        menuUI.show('title');
+        break;
+      case 'manual':
+        // 手册在菜单里，暂停时先回标题再打开，避免两套界面叠在一起
+        break;
+      case 'options':
+        break;
+    }
+  });
+
+  /** 打开暂停 */
+  function openPause(): void {
+    if (!gameStarted || paused) return;
+    paused = true;
+    pauseUI.open();
+  }
+
   // 启动时回到标题画面。World 默认是 playing（纯逻辑层的默认值），
   // 这里显式切到 menu，避免开局就在后台跑逻辑。
   world.flow.toMenu();
@@ -256,13 +298,10 @@ async function main() {
   syncLayout();
 
   // 卡组按钮（在手牌数右侧）也能打开卡组总览
-  document.getElementById('deck-btn')?.addEventListener('click', () => {
-    deckOverlay.toggle(
-      world.deck.pile.allCards(),
-      world.deck.passiveSlots,
-      world.deck.passives.length,
-    );
-  });
+  /*
+   * 卡组按钮只作为**键位提示**，不再可点击。
+   * 对应的键盘入口是 Tab（在 input/preventDefault 里已放行）。
+   */
 
   // 开发者控制台：按 ~ 打开
   let consoleOpen = false;
@@ -465,29 +504,38 @@ async function main() {
     }
   }
 
-  function restart(): void {
-    world.reset();
-    world.startAct(0);
+  /*
+   * 死亡面板的操作。
+   *
+   * 全部走键盘（Enter 续关 / Esc 放弃），不再挂 click ——
+   * 项目已改为纯键盘操作，留着鼠标入口会让两套输入状态不同步。
+   */
+  function doContinue(): void {
+    if (world.phase !== 'dead') return;
+    world.doContinue();
+    syncOverlay();
   }
 
-  btnContinue.addEventListener('click', () => {
-    const action = btnContinue.dataset.action;
-    if (action === 'continue') world.doContinue();
-    else if (action === 'restart') restart();
+  function doGiveUp(): void {
+    if (world.phase !== 'dead') return;
+    world.giveUp();          // dead → cleared
+    overlayShown = false;
+    overlay.classList.add('hidden');
+    endRun('gaveup');        // 弹出结算界面
     syncOverlay();
-  });
-
-  btnGiveUp.addEventListener('click', () => {
-    if (btnGiveUp.dataset.action === 'giveup') {
-      world.giveUp();          // dead → cleared
-      overlayShown = false;
-      overlay.classList.add('hidden');
-      endRun('gaveup');        // 弹出结算界面
-    }
-    syncOverlay();
-  });
+  }
 
   window.addEventListener('keydown', (e) => {
+    // 暂停打开时，按键全部交给 MenuCursor 处理
+    if (paused) return;
+
+    // 游戏中按 Esc 打开暂停
+    if (gameStarted && world.phase === 'playing' && e.key === 'Escape') {
+      openPause();
+      e.preventDefault();
+      return;
+    }
+
     if (world.phase === 'shop') {
       // 商店里 Enter 直接离开（删卡待选时先进效删卡，不离开）
       if (e.key === 'Enter' && !world.pendingRemoveCard) {
@@ -495,8 +543,8 @@ async function main() {
         e.preventDefault();
       }
     } else if (world.phase === 'dead') {
-      if (e.key === 'Enter') { btnContinue.click(); e.preventDefault(); }
-      else if (e.key === 'Escape') { btnGiveUp.click(); e.preventDefault(); }
+      if (e.key === 'Enter') { doContinue(); e.preventDefault(); }
+      else if (e.key === 'Escape') { doGiveUp(); e.preventDefault(); }
     }
   });
 
@@ -555,7 +603,7 @@ async function main() {
 
     // 固定步推进。卡组总览打开时暂停 —— 那是玩家做长期规划的时刻，
     // 需要完整注意力，不能边躲弹边看牌组。
-    if (!deckOverlay.isOpen && gameStarted) {
+    if (!deckOverlay.isOpen && gameStarted && !paused) {
       loop.advance(realDt, () => {
         world.step();
       });

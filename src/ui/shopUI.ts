@@ -9,6 +9,7 @@
 
 import type { Shop, ShopItem } from '../core/shop/shop';
 import type { CardDef } from '../core/cards/def';
+import { menuCursor, type MenuItem } from './menuCursor';
 
 /** 商店界面需要的回调 */
 export interface ShopUICallbacks {
@@ -63,9 +64,8 @@ export class ShopUI {
     this.removePanel = this.root.querySelector('#shop-remove')!;
     this.removeListEl = this.root.querySelector('#shop-remove-list')!;
 
-    this.root.querySelector('#shop-leave')!.addEventListener('click', () => {
-      this.cb.onLeave();
-    });
+    // 离开商店改由键盘游标的 X 处理（见 render 里的 onCancel）
+
   }
 
   get isVisible(): boolean {
@@ -128,9 +128,27 @@ export class ShopUI {
 
     // 商品列表
     this.listEl.innerHTML = '';
-    shop.state.items.forEach((item, i) => {
-      this.listEl.appendChild(this.buildItem(item, i, coins));
-    });
+    for (const item of shop.state.items) {
+      this.listEl.appendChild(this.buildItem(item, coins));
+    }
+
+    /*
+     * 键盘焦点：商店是纯键盘操作，商品用 ↑↓ 选、Z 买、X 离开。
+     *
+     * 注意这里必须每次重绘后重新 bind —— render 会重建商品 DOM，
+     * 旧的 MenuItem 指向的节点已经从文档里摘掉了，
+     * 不重新绑会导致焦点高亮消失、Z 键没反应。
+     */
+    if (!pendingRemove) {
+      const nodes = [...this.listEl.children] as HTMLElement[];
+      const items: MenuItem[] = nodes.map((el, i) => ({
+        el,
+        onConfirm: () => {
+          if (!el.classList.contains('sold')) this.cb.onBuy(i);
+        },
+      }));
+      menuCursor.bind(items, { onCancel: () => this.cb.onLeave() });
+    }
 
     // 删卡面板
     if (pendingRemove) {
@@ -142,6 +160,7 @@ export class ShopUI {
         if (cur) cur.n++;
         else counts.set(c.id, { card: c, n: 1 });
       }
+      const removeItems: MenuItem[] = [];
       for (const { card, n } of counts.values()) {
         const btn = document.createElement('button');
         btn.className = `shop-remove-item ${card.type}`;
@@ -149,15 +168,17 @@ export class ShopUI {
           <span class="sri-name">${card.name}${n > 1 ? ` ×${n}` : ''}</span>
           <span class="sri-cost">${card.energy != null ? `${card.energy} 费` : '被动'}</span>
         `;
-        btn.addEventListener('click', () => this.cb.onRemoveCard(card.id));
         this.removeListEl.appendChild(btn);
+        // 键盘游标：Z 确认删除这张
+        removeItems.push({ el: btn, onConfirm: () => this.cb.onRemoveCard(card.id) });
       }
+      menuCursor.bind(removeItems, { onCancel: () => {} });
     } else {
       this.removePanel.classList.add('hidden');
     }
   }
 
-  private buildItem(item: ShopItem, index: number, coins: number): HTMLElement {
+  private buildItem(item: ShopItem, coins: number): HTMLElement {
     const el = document.createElement('button');
     el.className = 'shop-item';
     if (item.sold) el.classList.add('sold');
@@ -186,11 +207,8 @@ export class ShopUI {
       <div class="si-price">${item.sold ? '已售出' : `${item.price} 蜃銭`}</div>
     `;
 
-    if (!item.sold) {
-      el.addEventListener('click', () => this.cb.onBuy(index));
-    } else {
-      el.disabled = true;
-    }
+    // 点击已移除 —— 购买改由键盘游标统一处理（见 render 末尾的 bind）
+    if (item.sold) el.classList.add('sold');
     return el;
   }
 }

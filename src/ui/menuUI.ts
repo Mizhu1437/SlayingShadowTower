@@ -1,17 +1,14 @@
 /**
  * 游戏外流程界面：标题 → 难度 → 机体 → 对局 → 结算。
  *
- * 为什么拆成三个独立全屏画面而不是一个面板里塞三块：
- * 东方正作的菜单是**逐步推进**的 —— 每一步只问一个问题，
- * 玩家一次只需要看一件事。挤在一个面板里时，
- * 难度、机体、键位说明同时出现，视觉噪音大且没有仪式感。
+ * 排版参考东方同人作品《东方幕华祭》：
+ *   标题用书法大字压在上方，菜单是居中的垂直黑色横带；
+ *   难度是横向轮播，当前难度居中放大、两侧露出相邻项；
+ *   机体是左立绘 + 右属性表。
  *
- * 流程：
- *   title   [开始游戏] → difficulty
- *   difficulty [确认] → character
- *   character  [开始] → 对局
- *
- *   Esc 在难度/机体界面返回上一步，和东方正作一致。
+ * 交互**全部走键盘**（↑↓←→ / Z / X），不响应鼠标。
+ * 原因见 menuCursor.ts 的注释：这是东方正作的传统操作方式，
+ * 而且把焦点统一到一个游标里，比每个界面各写一套键盘逻辑可靠得多。
  */
 
 import {
@@ -20,11 +17,20 @@ import {
   type DifficultyId,
 } from '../core/difficulty';
 import { CHARACTERS, type CharacterDef } from '../core/character';
+import { ACTIVE_POOL, PASSIVE_POOL } from '../core/cards/library';
 import type { RunStats } from '../core/runStats';
 import { formatDuration, gradeOf } from '../core/runStats';
+import { menuCursor, type MenuItem } from './menuCursor';
 
-/** 当前所处的菜单画面 */
-type Screen = 'title' | 'difficulty' | 'character' | 'result' | 'none';
+type Screen =
+  | 'title'
+  | 'difficulty'
+  | 'character'
+  | 'library'
+  | 'manual'
+  | 'options'
+  | 'result'
+  | 'none';
 
 export interface MenuPick {
   difficulty: DifficultyId;
@@ -38,11 +44,16 @@ export class MenuUI {
   private difficulty: DifficultyId = 'normal';
   private characterId: string = CHARACTERS[0]!.id;
 
-  /** 各画面的 DOM，切换时只显示一个 */
   private titleEl: HTMLElement;
   private diffEl: HTMLElement;
   private charEl: HTMLElement;
+  private libEl: HTMLElement;
+  private manualEl: HTMLElement;
+  private optsEl: HTMLElement;
   private resultEl: HTMLElement;
+
+  /** 各界面绑定时要做的事（打开界面时调用） */
+  private menuBindings = new Map<Screen, () => void>();
 
   constructor(
     host: HTMLElement,
@@ -56,179 +67,369 @@ export class MenuUI {
     this.titleEl = this.buildTitle();
     this.diffEl = this.buildDifficulty();
     this.charEl = this.buildCharacter();
+    this.libEl = this.buildLibrary();
+    this.manualEl = this.buildManual();
+    this.optsEl = this.buildOptions();
     this.resultEl = this.buildResult();
 
-    this.root.append(this.titleEl, this.diffEl, this.charEl, this.resultEl);
+    this.root.append(
+      this.titleEl, this.diffEl, this.charEl,
+      this.libEl, this.manualEl, this.optsEl, this.resultEl,
+    );
 
-    // Esc 返回上一步
-    window.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
-      if (this.screen === 'difficulty') {
-        this.show('title');
-        e.preventDefault();
-      } else if (this.screen === 'character') {
-        this.show('difficulty');
-        e.preventDefault();
-      }
-    });
+    // 鼠标在菜单里不参与交互，直接隐藏指针，避免误导
+    this.root.style.cursor = 'none';
   }
 
   // ─────────────────────────────────────────────
-  // ① 标题画面
+  // ① 标题
   // ─────────────────────────────────────────────
   private buildTitle(): HTMLElement {
     const el = document.createElement('div');
     el.className = 'sc sc-title';
+
+    const menu: Array<[string, () => void]> = [
+      ['开始游戏', () => this.show('difficulty')],
+      ['百科大全', () => this.show('library')],
+      ['手册', () => this.show('manual')],
+      ['选项', () => this.show('options')],
+      ['退出', () => this.show('title')],
+    ];
+
     el.innerHTML = `
       <div class="t-wrap">
-        <div class="t-main">東方戮影塔</div>
-        <div class="t-en">〜 Formless Barrage 〜</div>
-        <div class="t-rule"></div>
-        <button class="t-start" id="t-start">开 始 游 戏</button>
+        <div class="t-logo">
+          <div class="t-main">東方戮影塔</div>
+          <div class="t-en">〜 Formless Barrage 〜</div>
+        </div>
+        <div class="t-menu" id="t-menu"></div>
         <div class="t-copy">本作品是东方 Project 的二次创作</div>
       </div>
     `;
-    el.querySelector('#t-start')!.addEventListener('click', () => {
-      this.show('difficulty');
-    });
+
+    const box = el.querySelector('#t-menu')!;
+    const items: MenuItem[] = [];
+
+    for (const [label, action] of menu) {
+      const row = document.createElement('div');
+      row.className = 'm-row';
+      row.innerHTML = `<span class="m-mark">▶</span><span class="m-label">${label}</span>`;
+      box.appendChild(row);
+      items.push({ el: row, onConfirm: action });
+    }
+
+    // 绑定放在 show() 里做，避免和别的界面抢焦点
+    this.menuBindings.set('title', () =>
+      menuCursor.bind(items, { onCancel: () => {} }),
+    );
     return el;
   }
 
   // ─────────────────────────────────────────────
-  // ② 难度选择
+  // ② 难度（横向轮播）
   // ─────────────────────────────────────────────
   private buildDifficulty(): HTMLElement {
     const el = document.createElement('div');
     el.className = 'sc sc-diff';
     el.innerHTML = `
-      <div class="d-head">
-        <div class="d-step">STEP 1 / 2</div>
-        <div class="d-title">选择难度</div>
+      <div class="d-head"><span class="d-title">难 度 选 择</span></div>
+      <div class="d-stage">
+        <div class="d-arrow d-prev">◀</div>
+        <div class="d-center">
+          <div class="d-name" id="d-name">NORMAL</div>
+          <div class="d-cn" id="d-cn"></div>
+          <div class="d-desc" id="d-desc"></div>
+          <div class="d-mods" id="d-mods"></div>
+        </div>
+        <div class="d-arrow d-next">▶</div>
       </div>
-      <div class="d-list" id="d-list"></div>
-      <div class="d-foot">
-        <button class="d-back" id="d-back">返回</button>
-        <div class="d-hint">起跑线完全相同 —— 差别在弹幕密度、掉落与价格</div>
-        <button class="d-next" id="d-next">确认</button>
-      </div>
+      <div class="d-foot" id="d-foot"></div>
     `;
 
-    const list = el.querySelector('#d-list')!;
-    for (const id of DIFFICULTY_ORDER) {
-      const d = DIFFICULTIES[id];
-      const item = document.createElement('div');
-      item.className = 'd-item';
-      item.dataset.id = id;
-      item.innerHTML = `
-        <div class="d-name">${d.name}</div>
-        <div class="d-desc">${d.desc}</div>
-        <div class="d-mods">
-          开火 ×${d.fireIntervalMul}　弹数 ×${d.bulletCountMul}
-          　掉落 ×${d.coinDropMul}　价格 ×${d.priceMul}
-        </div>
-      `;
-      item.addEventListener('click', () => {
-        this.difficulty = id;
-        this.syncDifficulty();
-      });
-      list.appendChild(item);
-    }
+    const step = (dir: -1 | 1) => {
+      const i = DIFFICULTY_ORDER.indexOf(this.difficulty);
+      const n = DIFFICULTY_ORDER.length;
+      this.difficulty = DIFFICULTY_ORDER[(i + dir + n) % n]!;
+      this.syncDifficulty();
+    };
 
-    el.querySelector('#d-back')!.addEventListener('click', () => this.show('title'));
-    el.querySelector('#d-next')!.addEventListener('click', () => this.show('character'));
+    this.menuBindings.set('difficulty', () => {
+      const items: MenuItem[] = [{
+        el: el.querySelector<HTMLElement>('.d-center')!,
+        onConfirm: () => this.show('character'),
+        onAdjust: step,
+      }];
+      menuCursor.bind(items, {
+        onCancel: () => this.show('title'),
+        // ←→ 走 onAdjust，这里不需要别的
+      });
+    });
+
     return el;
   }
 
+  /** 刷新难度界面的显示 */
   private syncDifficulty(): void {
-    for (const n of this.diffEl.querySelectorAll('.d-item')) {
-      n.classList.toggle('on', (n as HTMLElement).dataset.id === this.difficulty);
-    }
+    const d = DIFFICULTIES[this.difficulty];
+    const idx = DIFFICULTY_ORDER.indexOf(this.difficulty);
+
+    this.diffEl.querySelector('#d-name')!.textContent = d.name.toUpperCase();
+    this.diffEl.querySelector('#d-cn')!.textContent = d.desc;
+    this.diffEl.querySelector('#d-desc')!.textContent = '';
+
+    // 倍率明细：让玩家看得懂难度具体改了什么
+    this.diffEl.querySelector('#d-mods')!.innerHTML = [
+      ['开火', `×${d.fireIntervalMul}`],
+      ['弹数', `×${d.bulletCountMul}`],
+      ['掉落', `×${d.coinDropMul}`],
+      ['价格', `×${d.priceMul}`],
+    ].map(([k, v]) => `<span class="d-mod"><b>${k}</b> ${v}</span>`).join('');
+
+    // 左右相邻项的名字，做出"轮播"的感觉
+    const n = DIFFICULTY_ORDER.length;
+    const prev = DIFFICULTIES[DIFFICULTY_ORDER[(idx - 1 + n) % n]!].name;
+    const next = DIFFICULTIES[DIFFICULTY_ORDER[(idx + 1) % n]!].name;
+    const arrows = this.diffEl.querySelectorAll('.d-arrow');
+    arrows[0]!.textContent = `◀ ${prev}`;
+    arrows[1]!.textContent = `${next} ▶`;
+
+    const tips: Record<DifficultyId, string> = {
+      easy: '── 适合初次游玩飞行射击游戏的玩家 ──',
+      normal: '── 标准体验，也是数值设计的基准 ──',
+      hard: '── 每次购买都要取舍，构筑压力明显 ──',
+      lunatic: '── 弹幕极密、资源极紧，留给敢挑战的人 ──',
+    };
+    this.diffEl.querySelector('#d-foot')!.textContent = tips[this.difficulty];
   }
 
   // ─────────────────────────────────────────────
-  // ③ 机体选择
+  // ③ 机体
   // ─────────────────────────────────────────────
   private buildCharacter(): HTMLElement {
     const el = document.createElement('div');
     el.className = 'sc sc-char';
     el.innerHTML = `
-      <div class="c-head">
-        <div class="c-step">STEP 2 / 2</div>
-        <div class="c-title">选择机体</div>
-      </div>
+      <div class="c-head"><span class="c-title">少 女 选 择</span></div>
       <div class="c-body">
+        <div class="c-side">
+          <div class="c-box">
+            <div class="c-box-title">机体效果</div>
+            <div class="c-box-body" id="c-slots"></div>
+          </div>
+          <div class="c-box">
+            <div class="c-box-title">特殊符卡</div>
+            <div class="c-box-body" id="c-spell"></div>
+          </div>
+        </div>
         <div class="c-portrait" id="c-portrait"></div>
         <div class="c-info" id="c-info"></div>
       </div>
-      <div class="c-foot">
-        <button class="c-back" id="c-back">返回</button>
-        <div class="c-summary" id="c-summary"></div>
-        <button class="c-go" id="c-go">开 始</button>
-      </div>
+      <div class="c-foot" id="c-foot"></div>
     `;
 
-    el.querySelector('#c-back')!.addEventListener('click', () => this.show('difficulty'));
-    el.querySelector('#c-go')!.addEventListener('click', () => {
-      this.show('none');
-      this.onStart({ difficulty: this.difficulty, characterId: this.characterId });
+    this.menuBindings.set('character', () => {
+      menuCursor.bind(
+        [{
+          el: el.querySelector<HTMLElement>('.c-portrait')!,
+          onConfirm: () => {
+            this.show('none');
+            this.onStart({ difficulty: this.difficulty, characterId: this.characterId });
+          },
+        }],
+        { onCancel: () => this.show('difficulty') },
+      );
     });
+
     return el;
   }
 
-  /** 渲染机体信息面板 */
+  /** 渲染机体信息 */
   private renderCharacter(): void {
     const c: CharacterDef =
       CHARACTERS.find((x) => x.id === this.characterId) ?? CHARACTERS[0]!;
 
-    // 立绘位置：目前没有立绘素材，用卡图里最能代表她的那张做占位
-    const portrait = this.charEl.querySelector('#c-portrait')!;
-    portrait.innerHTML = `
+    // 左侧：初始卡组缩略
+    const slots = this.charEl.querySelector('#c-slots')!;
+    slots.innerHTML = c.deck.slice(0, 6).map((card) => `
+      <div class="c-slot" title="${card.name}">
+        <img src="./art/cards/${card.id.replace(/_\d+$/, '')}.png"
+             alt="${card.name}" onerror="this.style.display='none'" />
+      </div>
+    `).join('');
+
+    // 左侧：特殊符卡
+    const spell = this.charEl.querySelector('#c-spell')!;
+    spell.innerHTML = `
+      <img class="c-spell-img" src="./art/cards/houyokutenshou.png"
+           alt="不死「火鸟 -凤翼天翔-」" onerror="this.style.display='none'" />
+    `;
+
+    // 中间：立绘 + 名字
+    this.charEl.querySelector('#c-portrait')!.innerHTML = `
       <img src="./art/chara/chara_mokou.png" alt="${c.name}"
            onerror="this.style.display='none'" />
-      <div class="c-nameplate">${c.name}</div>
-      <div class="c-nameen">${c.nameEn}</div>
+      <div class="c-name">
+        <div class="c-name-cn">${c.name}</div>
+        <div class="c-name-title">${c.title}</div>
+        <div class="c-name-en">${c.nameEn}</div>
+      </div>
     `;
 
-    // 机体信息
-    const info = this.charEl.querySelector('#c-info')!;
-    const deckCount = c.deck.length;
+    // 右侧：属性表
     const stats: Array<[string, string]> = [
-      ['称号', c.title],
-      ['初始卡组', `${deckCount} 张`],
+      ['移动速度', `${c.player.speedHigh} / ${c.player.speedLow}`],
+      ['初始卡组', `${c.deck.length} 张`],
       ['残机', String(c.player.lives)],
-      ['高速移动', `${c.player.speedHigh} px/s`],
-      ['低速移动', `${c.player.speedLow} px/s`],
-      ['判定半径', `${c.player.hitRadius} px`],
+      ['判定半径', `${c.player.hitRadius}`],
       ['受击无敌', `${c.player.invulnTime} 秒`],
     ];
-
-    info.innerHTML = `
+    this.charEl.querySelector('#c-info')!.innerHTML = `
       <div class="c-bio">${c.bio.replace(/\n/g, '<br>')}</div>
       <div class="c-stats">
-        ${stats
-          .map(
-            ([k, v]) =>
-              `<div class="c-stat"><span class="c-k">${k}</span><span class="c-v">${v}</span></div>`,
-          )
-          .join('')}
+        ${stats.map(([k, v]) => `<div class="c-stat"><span class="c-k">${k}</span><span class="c-v">${v}</span></div>`).join('')}
       </div>
-      <div class="c-shot">
-        <div class="c-shot-label">初始卡组构成</div>
-        ${c.shotTypes
-          .map((s) => `<div class="c-shot-item"><b>${s.name}</b> ${s.desc}</div>`)
-          .join('')}
-      </div>
+      <div class="c-shot">${c.shotTypes.map((s) => `<div><b>${s.name}</b> ${s.desc}</div>`).join('')}</div>
     `;
 
-    // 底部汇总：让玩家在点开始前能确认两个选择
-    const sum = this.charEl.querySelector('#c-summary')!;
-    sum.innerHTML =
-      `<span class="cs-item">难度 <b>${DIFFICULTIES[this.difficulty].name}</b></span>` +
-      `<span class="cs-item">机体 <b>${c.name}</b></span>`;
+    this.charEl.querySelector('#c-foot')!.innerHTML =
+      `<span class="c-pick">难度 <b>${DIFFICULTIES[this.difficulty].name}</b></span>` +
+      `<span class="c-key">Z 开始　X 返回</span>`;
   }
 
   // ─────────────────────────────────────────────
-  // ④ 结算
+  // ④ 百科大全（卡牌一览）
+  // ─────────────────────────────────────────────
+  private buildLibrary(): HTMLElement {
+    const el = document.createElement('div');
+    el.className = 'sc sc-lib';
+    el.innerHTML = `
+      <div class="l-head"><span class="l-title">百 科 大 全</span></div>
+      <div class="l-body">
+        <div class="l-list" id="l-list"></div>
+        <div class="l-detail" id="l-detail"></div>
+      </div>
+      <div class="l-foot">↑↓ 浏览　X 返回</div>
+    `;
+
+    const cards = [...ACTIVE_POOL, ...PASSIVE_POOL];
+
+    this.menuBindings.set('library', () => {
+      const list = el.querySelector('#l-list')!;
+      list.innerHTML = '';
+      const items: MenuItem[] = [];
+
+      for (const c of cards) {
+        const row = document.createElement('div');
+        row.className = 'l-item';
+        row.innerHTML = `
+          <img src="./art/cards/${c.id.replace(/_\d+$/, '')}.png" alt=""
+               onerror="this.style.display='none'" />
+          <div class="l-item-text">
+            <div class="l-item-name">${c.name}</div>
+            <div class="l-item-meta">${c.type === 'active' ? `${c.energy} 费` : '被动'}　${c.price} 蜃銭</div>
+          </div>
+        `;
+        list.appendChild(row);
+        items.push({ el: row, onConfirm: () => {} });
+      }
+
+      const show = (i: number) => {
+        const c = cards[i];
+        if (!c) return;
+        el.querySelector('#l-detail')!.innerHTML = `
+          <div class="l-d-big">
+            <img src="./art/cards/${c.id.replace(/_\d+$/, '')}.png" alt=""
+                 onerror="this.style.display='none'" />
+          </div>
+          <div class="l-d-name">${c.name}</div>
+          <div class="l-d-text">${c.text}</div>
+          <div class="l-d-tags">${(c.tags ?? []).map((t) => `<span>${t}</span>`).join('')}</div>
+        `;
+      };
+
+      menuCursor.bind(items, {
+        onCancel: () => this.show('title'),
+        onChange: show,
+      });
+      show(0);
+    });
+
+    return el;
+  }
+
+  // ─────────────────────────────────────────────
+  // ⑤ 手册
+  // ─────────────────────────────────────────────
+  private buildManual(): HTMLElement {
+    const el = document.createElement('div');
+    el.className = 'sc sc-manual';
+    el.innerHTML = `
+      <div class="m-head"><span>手　册</span></div>
+      <div class="m-body">
+        <div class="m-sec">
+          <div class="m-sec-title">操作</div>
+          <div class="m-keys">
+            <div><kbd>方向键</kbd> 移动</div>
+            <div><kbd>Shift</kbd> 低速 / 显示判定点</div>
+            <div><kbd>Z</kbd> 打出选中的卡</div>
+            <div><kbd>X</kbd> 释放符卡（清屏）</div>
+            <div><kbd>A</kbd> / <kbd>S</kbd> 切换选中的卡</div>
+            <div><kbd>E</kbd> / <kbd>Q</kbd> 查看抽牌堆 / 弃牌堆</div>
+            <div><kbd>Tab</kbd> 卡组总览</div>
+            <div><kbd>Esc</kbd> 暂停</div>
+          </div>
+        </div>
+        <div class="m-sec">
+          <div class="m-sec-title">规则</div>
+          <div class="m-rules">
+            自机没有自动射击，全部伤害来自卡牌。<br>
+            手牌上限 6 张，每 5 秒抽 1 张；手牌溢出时暂停抽牌。<br>
+            能量上限 3，每 5 秒回复 1 点。<br>
+            中弹后先进入决死窗口，按 X 可消耗符卡救场。<br>
+            残机耗尽可续关，但成绩会记入续关次数。
+          </div>
+        </div>
+      </div>
+      <div class="m-foot">X 返回</div>
+    `;
+
+    this.menuBindings.set('manual', () => {
+      menuCursor.bind([{ el: el.querySelector<HTMLElement>('.m-body')! }], {
+        onCancel: () => this.show('title'),
+      });
+    });
+
+    return el;
+  }
+
+  // ─────────────────────────────────────────────
+  // ⑥ 选项
+  // ─────────────────────────────────────────────
+  private buildOptions(): HTMLElement {
+    const el = document.createElement('div');
+    el.className = 'sc sc-opts';
+    el.innerHTML = `
+      <div class="o-head"><span>选　项</span></div>
+      <div class="o-body">
+        <div class="o-row focused"><span class="o-k">显示判定点</span><span class="o-v">按住 Shift 时</span></div>
+        <div class="o-row"><span class="o-k">鼠标指针</span><span class="o-v">已隐藏（纯键盘操作）</span></div>
+        <div class="o-row"><span class="o-k">画面比例</span><span class="o-v">16 : 9</span></div>
+        <div class="o-note">更多选项（音量、按键重映射）待接入音频系统后再补。</div>
+      </div>
+      <div class="o-foot">X 返回</div>
+    `;
+
+    this.menuBindings.set('options', () => {
+      menuCursor.bind([{ el: el.querySelector<HTMLElement>('.o-body')! }], {
+        onCancel: () => this.show('title'),
+      });
+    });
+
+    return el;
+  }
+
+  // ─────────────────────────────────────────────
+  // ⑦ 结算
   // ─────────────────────────────────────────────
   private buildResult(): HTMLElement {
     const el = document.createElement('div');
@@ -242,28 +443,38 @@ export class MenuUI {
           <span class="r-score" id="r-score">0</span>
         </div>
         <div class="r-grid" id="r-grid"></div>
-        <div class="r-actions">
-          <button class="r-btn primary" id="r-restart">再来一局</button>
-          <button class="r-btn" id="r-title">返回标题</button>
+        <div class="r-actions" id="r-actions">
+          <div class="r-btn" data-a="again">再来一局</div>
+          <div class="r-btn" data-a="title">返回标题</div>
         </div>
       </div>
     `;
 
-    el.querySelector('#r-restart')!.addEventListener('click', () => {
-      this.show('none');
-      this.onStart({ difficulty: this.difficulty, characterId: this.characterId });
+    this.menuBindings.set('result', () => {
+      const btns = [...el.querySelectorAll<HTMLElement>('.r-btn')];
+      const items: MenuItem[] = btns.map((b) => ({
+        el: b,
+        onConfirm: () => {
+          if (b.dataset.a === 'again') {
+            this.show('none');
+            this.onStart({ difficulty: this.difficulty, characterId: this.characterId });
+          } else {
+            this.show('title');
+          }
+        },
+      }));
+      menuCursor.bind(items, { onCancel: () => this.show('title') });
     });
-    el.querySelector('#r-title')!.addEventListener('click', () => this.show('title'));
+
     return el;
   }
 
   // ─────────────────────────────────────────────
   // 画面切换
   // ─────────────────────────────────────────────
-
-  /** 切换到某个画面；'none' 表示全部隐藏（进入对局） */
   show(screen: Screen): void {
     this.screen = screen;
+    menuCursor.unbind();
 
     if (screen === 'none') {
       this.root.classList.add('hidden');
@@ -276,19 +487,22 @@ export class MenuUI {
       title: this.titleEl,
       difficulty: this.diffEl,
       character: this.charEl,
+      library: this.libEl,
+      manual: this.manualEl,
+      options: this.optsEl,
       result: this.resultEl,
     };
 
-    for (const [k, el] of Object.entries(map)) {
-      el.classList.toggle('hidden', k !== screen);
+    for (const [k, node] of Object.entries(map)) {
+      node.classList.toggle('hidden', k !== screen);
     }
 
-    // 进入画面时刷新动态内容
     if (screen === 'difficulty') this.syncDifficulty();
     if (screen === 'character') this.renderCharacter();
+
+    this.menuBindings.get(screen)?.();
   }
 
-  /** 展示结算 */
   showResult(stats: RunStats): void {
     this.show('result');
 
@@ -312,19 +526,14 @@ export class MenuUI {
     ];
 
     this.resultEl.querySelector('#r-grid')!.innerHTML = rows
-      .map(
-        ([k, v]) =>
-          `<div class="r-item"><span class="r-k">${k}</span><span class="r-v">${v}</span></div>`,
-      )
+      .map(([k, v]) => `<div class="r-item"><span class="r-k">${k}</span><span class="r-v">${v}</span></div>`)
       .join('');
   }
 
-  /** 当前画面（测试/调试用） */
   get currentScreen(): Screen {
     return this.screen;
   }
 
-  /** 当前选择（测试/调试用） */
   get currentPick(): MenuPick {
     return { difficulty: this.difficulty, characterId: this.characterId };
   }

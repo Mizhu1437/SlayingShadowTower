@@ -42,9 +42,7 @@ export class DeckOverlay {
     this.statsEl = this.root.querySelector('#deck-stats')!;
 
     // 点背景关闭
-    this.root.addEventListener('click', (e) => {
-      if (e.target === this.root) this.hide();
-    });
+    // 背景点击关闭已移除；用 Tab 开/关
   }
 
   get isOpen(): boolean {

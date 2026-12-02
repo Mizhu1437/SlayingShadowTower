@@ -62,7 +62,7 @@ export class PileViewer {
 
     this.listEl = this.root.querySelector('#pv-list')!;
     this.titleEl = this.root.querySelector('#pv-title')!;
-    this.root.querySelector('#pv-close')!.addEventListener('click', () => this.hide());
+    // 关闭按钮只作为视觉提示；实际关闭靠再按一次 E / Q
 
     // 右下角三个按钮
     const bar = document.createElement('div');
@@ -85,18 +85,13 @@ export class PileViewer {
       discard: mk('discard'),
     };
 
-    for (const tab of ['draw', 'discard'] as const) {
-      this.buttons[tab].addEventListener('click', () => {
-        // 弃牌堆向左展开，抽牌堆向右展开
-        this.setAnchor(tab === 'discard' ? 'left' : 'right');
-        if (this.open && this.tab === tab) {
-          this.hide();
-        } else {
-          this.show(tab, this.pileRef ?? undefined);
-          this.attachTo(this.buttons[tab]);
-        }
-      });
-    }
+    /*
+     * 底部两个按钮只作为**键位提示**，不再响应点击。
+     *
+     * 打开与切换统一由 main.ts 的 E / Q 处理：
+     *   E = 抽牌堆（向右展开）、Q = 弃牌堆（向左展开）
+     * 那里已经调用了 setAnchor + toggle，与原来的按钮逻辑等价。
+     */
   }
 
   /**
