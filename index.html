@@ -2200,6 +2200,85 @@
     }
 
 
+    /* ══════════ Boss 战两侧立绘 ══════════ */
+    /*
+     * 只在关底 BOSS 波出现。三条让它融入画面的原则：
+     *   压暗 + 轻微模糊 + 降饱和 —— 不抢弹幕的注意力
+     *   底部遮罩淡出 —— 不留生硬的裁切线
+     *   从屏幕边缘探出半截 —— 像站在场外看着战场，而不是贴纸
+     */
+    #boss-banners {
+      position: fixed;
+      inset: 0;
+      z-index: 12;
+      pointer-events: none;
+      opacity: 1;
+      transition: opacity 700ms ease;
+    }
+    #boss-banners.hidden {
+      opacity: 0;
+    }
+
+    .bb-side {
+      position: absolute;
+      bottom: 0;
+      width: 21vw;
+      max-width: 340px;
+      min-width: 190px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      /* 底部淡出，让立绘和画面背景接起来而不是一条直线切断 */
+      -webkit-mask-image: linear-gradient(to top,
+        transparent 0%, rgba(0, 0, 0, 0.55) 12%, #000 42%, #000 100%);
+      mask-image: linear-gradient(to top,
+        transparent 0%, rgba(0, 0, 0, 0.55) 12%, #000 42%, #000 100%);
+    }
+    .bb-left  { left: 0; }
+    .bb-right { right: 0; }
+
+    .bb-img {
+      width: 100%;
+      height: auto;
+      /*
+       * 降饱和 + 提亮一点，让它偏冷、偏灰，
+       * 与战场的深紫底色同调；直接用原图会太"跳"。
+       */
+      filter: brightness(0.62) saturate(0.55) blur(1.4px);
+      opacity: 0.72;
+    }
+
+    .bb-name {
+      position: absolute;
+      bottom: 6%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      width: 100%;
+      text-align: center;
+    }
+    .bb-cn {
+      font-family: "FZShuTi", "STXingkai", "KaiTi", "楷体", serif;
+      font-size: calc(21px * var(--ui-scale, 1));
+      letter-spacing: 6px;
+      color: rgba(232, 240, 255, 0.9);
+      text-shadow: 0 0 16px rgba(20, 30, 60, 0.95), 0 2px 6px rgba(0, 0, 0, 0.9);
+    }
+    .bb-en {
+      font-family: "Centaur", "Sitka Display", Georgia, serif;
+      font-style: italic;
+      font-size: calc(11px * var(--ui-scale, 1));
+      letter-spacing: 2px;
+      color: rgba(170, 190, 225, 0.62);
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+    }
+
+    /* 没有立绘的一侧完全留空，不留任何残影 */
+    .bb-side.empty { display: none; }
+
+
   </style>
 </head>
 <body>

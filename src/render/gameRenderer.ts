@@ -114,6 +114,22 @@ export class GameRenderer {
     this.playerLayer = new Container();
     this.root.addChild(this.shotLayer, this.enemyLayer, this.bulletLayer, this.playerLayer);
 
+    /*
+     * 战斗层裁剪到战场矩形内。
+     *
+     * 敌人是从战场外飞进来的，弹幕也会飞出去；不加遮罩的话，
+     * 画布是全屏的，这些本该看不见的东西会画在战场外面 ——
+     * 表现为屏幕边缘突然冒出一个半截的敌人。
+     *
+     * 只裁实体层，背景（StageBackdrop）和 HUD 不裁，
+     * 它们本来就该铺满。
+     */
+    const fieldMask = new Graphics().rect(0, 0, FIELD_W, FIELD_H).fill(0xffffff);
+    this.root.addChild(fieldMask);
+    for (const layer of [this.shotLayer, this.enemyLayer, this.bulletLayer, this.playerLayer]) {
+      layer.mask = fieldMask;
+    }
+
     this.buildShotPool();
     this.buildCoinPool();
     this.buildBulletPool();

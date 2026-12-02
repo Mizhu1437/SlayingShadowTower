@@ -22,6 +22,7 @@ import { DeckOverlay } from './ui/deckOverlay';
 import { PassiveSlotsUI } from './ui/passiveSlotsUI';
 import { MenuUI, type MenuPick } from './ui/menuUI';
 import { PauseUI, type PauseAction } from './ui/pauseUI';
+import { BossBanners, type BossSideInfo } from './ui/bossBanners';
 import { menuCursor, type MenuItem } from './ui/menuCursor';
 import { sfx } from './ui/audio';
 
@@ -292,6 +293,19 @@ async function main() {
       requestAnimationFrame(() => fadeEl.classList.remove('on'));
     }, hold);
   }
+
+  /*
+   * Boss 战两侧立绘。
+   *
+   * 只有关底 BOSS 波才出现；普通波、道中波都不显示。
+   * 第二幕 BOSS 尚未定稿、第四幕没有独立角色，这两幕右侧留空。
+   */
+  const bossBanners = new BossBanners(document.body);
+
+  const BOSS_SIDES: Record<number, BossSideInfo> = {
+    1: { img: './art/enemy/enemy_chiyi.png', cn: '天弓千亦', en: 'Tenkyuu Chimata' },
+    3: { img: './art/enemy/enemy_beizi.png', cn: '渡里贝子', en: 'Watari Beizi' },
+  };
 
   // 标题 → 难度 → 机体 → 对局，三步分屏由 MenuUI 内部管理
   const menuUI = new MenuUI(document.body, (pick) => startRun(pick));
@@ -729,6 +743,26 @@ async function main() {
     renderer.updateBackdrop(realDt);
     renderer.setAct(world.currentAct);
     renderer.render(world);
+
+    /*
+     * 关底 BOSS 波才显示两侧立绘。
+     *
+     * currentWaveDef 在波次切换的瞬间可能为 null，
+     * 用可选链兜住，避免切波时闪一下。
+     */
+    {
+      const kind = world.waves.currentWaveDef?.kind;
+      const isBoss = gameStarted && !paused && kind === 'boss';
+      const selfInfo: BossSideInfo = {
+        img: './art/chara/chara_mokou.png',
+        cn: '藤原妹红',
+        en: 'Fujiwara no Mokou',
+      };
+      const enemy = BOSS_SIDES[world.currentAct + 1]
+        ?? { img: null, cn: '', en: '' };
+      bossBanners.update(isBoss, selfInfo, enemy);
+    }
+
     handUI.render(world.deck);
     pileViewer.syncCounts(world.deck.pile);
     {
