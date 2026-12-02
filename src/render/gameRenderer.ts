@@ -218,7 +218,22 @@ export class GameRenderer {
 
   private buildBulletPool(): void {
     for (let i = 0; i < this.BULLET_CAP; i++) {
-      const g = new Graphics().circle(0, 0, 4).fill(COLORS.enemyBullet);
+      const g = new Graphics();
+
+      /*
+       * 敌弹改成"米弹"（竖长椭圆），而不是正圆。
+       *
+       * 为什么：正圆在任何方向看都一样，密集弹幕里会糊成一片点；
+       * 竖长椭圆有明确的方向感，即使缩小也更容易分辨"这一颗和那一颗"。
+       * 这是东方正作最常用的弹型，也最耐看。
+       *
+       * 三层结构（外柔光 / 本体 / 白心）让它在深色背景上"浮"起来，
+       * 而不是贴在上面的一块色斑。
+       */
+      g.ellipse(0, 0, 3.0, 4.6).fill({ color: COLORS.enemyBullet, alpha: 0.22 });
+      g.ellipse(0, 0, 2.2, 3.6).fill(COLORS.enemyBullet);
+      g.ellipse(0, 0, 0.9, 1.9).fill({ color: 0xffffff, alpha: 0.92 });
+
       g.visible = false;
       this.bulletGfx.push(g);
       this.bulletLayer.addChild(g);

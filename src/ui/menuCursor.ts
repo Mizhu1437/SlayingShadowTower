@@ -130,6 +130,9 @@ export class MenuCursor {
       el.classList.toggle('focused', on);
       if (on) {
         el.setAttribute('aria-selected', 'true');
+        // 列表可能超出可视区域（百科大全有 20 多张卡）。
+        // block:'nearest' 只在真的看不到时才滚动，不会每次都把列表拽回顶部。
+        el.scrollIntoView({ block: 'nearest' });
       } else {
         el.removeAttribute('aria-selected');
       }

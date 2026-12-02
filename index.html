@@ -485,20 +485,47 @@
     .ts-coin { width: 18px; height: 18px; image-rendering: pixelated; }
 
     .ts-stars { display: flex; gap: 4px; }
-    .ts-stars .life-star {
-      width: calc(16px * var(--ui-scale, 1)); height: calc(16px * var(--ui-scale, 1));
-      clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%,
-                         79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
-      background: linear-gradient(160deg, #ffe6a0, #ff9f5c);
-      filter: drop-shadow(0 0 4px rgba(255, 200, 120, 0.7));
+    /*
+     * 残机：心形。
+     *
+     * 原来用 CSS 的十边形 clip-path 拼星星，小尺寸下折角明显。
+     * 心形曲线更多，多边形逼近会更糟，所以改用内联 SVG 的 path。
+     */
+    .ts-stars .life-heart {
+      width: calc(17px * var(--ui-scale, 1));
+      height: calc(16px * var(--ui-scale, 1));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .ts-stars .life-heart svg {
+      width: 100%;
+      height: 100%;
+      fill: #ff5f7e;
+      filter: drop-shadow(0 0 5px rgba(255, 95, 126, 0.85));
     }
 
     .ts-spells { display: flex; gap: 4px; }
+    /*
+     * 符卡：竖长的御札形 —— 上下各收成一个尖角。
+     * 圆角矩形看起来只是个色块，尖角才像"符"。
+     */
     .ts-spells .spell-tag {
-      width: calc(12px * var(--ui-scale, 1)); height: calc(24px * var(--ui-scale, 1));
-      border-radius: 2px;
-      background: linear-gradient(180deg, #e0c8ff, #9b6fd6);
-      box-shadow: 0 0 6px rgba(180, 140, 255, 0.65);
+      width: calc(13px * var(--ui-scale, 1));
+      height: calc(26px * var(--ui-scale, 1));
+      clip-path: polygon(50% 0%, 100% 13%, 100% 87%, 50% 100%, 0% 87%, 0% 13%);
+      background: linear-gradient(180deg, #f0e2ff 0%, #b98ce8 45%, #7a4fb0 100%);
+      filter: drop-shadow(0 0 6px rgba(180, 140, 255, 0.75));
+    }
+    /* 符札中间一道竖纹，做出"纸质符"的感觉 */
+    .ts-spells .spell-tag::after {
+      content: '';
+      display: block;
+      width: 2px;
+      height: 52%;
+      margin: 24% auto 0;
+      background: rgba(255, 255, 255, 0.55);
+      border-radius: 1px;
     }
 
     /* 波次块：独占一段，与上面五项隔开 */
@@ -943,14 +970,6 @@
 
     /* 残机：东方正作式的小星形，每台一个 */
     .lives-row { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
-    .life-star {
-      width: 15px;
-      height: 15px;
-      clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%,
-                         79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
-      background: linear-gradient(160deg, #ffe6a0, #ff9f5c);
-      filter: drop-shadow(0 0 4px rgba(255, 200, 120, 0.7));
-    }
     .life-star.lost { background: #2a3350; filter: none; opacity: 0.45; }
 
     /* 符卡：竖长符札形 */
@@ -1290,6 +1309,28 @@
       from { opacity: 0; transform: scale(1.035); }
       to   { opacity: 1; transform: scale(1); }
     }
+
+    /*
+     * 和风纹样底纹。
+     *
+     * 除标题画面外，所有菜单都铺一层极暗的七宝/青海波纹样。
+     * 用伪元素而不是直接写 background，是因为 .sc 上已经有渐变 ——
+     * 两层叠在一起会互相覆盖，伪元素能独立控制透明度。
+     *
+     * 标题画面不铺：它有自己的插画背景。
+     */
+    .sc::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: url('./art/ui/menu_pattern.png') center / cover no-repeat;
+      opacity: 0.5;
+      pointer-events: none;
+    }
+    .sc-title::before { display: none; }
+
+    /* 内容要压在纹样之上 */
+    .sc > * { position: relative; z-index: 1; }
 
     /* ── 通用焦点项 ── */
     .focused { position: relative; }
@@ -1635,7 +1676,8 @@
     }
     .l-list {
       flex: 1 1 auto;
-      overflow: hidden;
+      overflow-y: auto;
+      scrollbar-width: none;
       display: flex;
       flex-direction: column;
       gap: 2px;

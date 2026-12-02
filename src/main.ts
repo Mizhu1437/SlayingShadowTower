@@ -349,6 +349,12 @@ async function main() {
    * 不用"图标 + 数字"，因为一眼扫过就知道还剩几条命，
    * 比读数字快得多 —— 这是弹幕游戏里生死攸关的信息。
    */
+  /** 心形（残机）—— 用 SVG 画，曲线才圆润 */
+  const HEART_SVG =
+    '<svg viewBox="0 0 24 22" aria-hidden="true">' +
+    '<path d="M12 21S2 14.4 2 8.2C2 4.8 4.7 2 8 2c1.6 0 3.1.7 4 1.9C12.9 2.7 14.4 2 16 2c3.3 0 6 2.8 6 6.2C22 14.4 12 21 12 21z"/>' +
+    '</svg>';
+
   let lastLivesSig = '';
   function renderLives(lives: number): void {
     // 星数 = 残机数 - 1。
@@ -364,7 +370,10 @@ async function main() {
     hudLivesRow.innerHTML = '';
     for (let i = 0; i < stars; i++) {
       const d = document.createElement('div');
-      d.className = 'life-star';
+      d.className = 'life-heart';
+      // 用心形 SVG 而不是 CSS polygon：
+      // 心形的曲线用多边形逼近会有明显折角，小尺寸下尤其难看。
+      d.innerHTML = HEART_SVG;
       hudLivesRow.appendChild(d);
     }
   }
@@ -388,6 +397,7 @@ async function main() {
     for (let i = 0; i < cards; i++) {
       const d = document.createElement('div');
       d.className = 'spell-tag';
+      // 符札的上下尖角由 CSS 的 clip-path 切出来（见 index.html）
       hudSpellRow.appendChild(d);
     }
   }
