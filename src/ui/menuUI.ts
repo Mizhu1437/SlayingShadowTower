@@ -514,6 +514,19 @@ export class MenuUI {
     this.screen = screen;
     menuCursor.unbind();
 
+    /*
+     * 战斗场景（canvas + 全部 HUD）统一放在 #stage 里。
+     *
+     * 菜单画面打开时必须把它藏掉 ——
+     * 菜单层的背景带透明度，不藏的话会看见底下的战场、
+     * 手牌、状态栏，像是两层画面叠在一起。
+     *
+     * 用 opacity 而不是 display:none：切换瞬间要能淡入淡出，
+     * display 会让过渡直接断掉。
+     */
+    const stage = document.getElementById('stage');
+    if (stage) stage.classList.toggle('hidden', screen !== 'none');
+
     if (screen === 'none') {
       this.root.classList.add('hidden');
       return;

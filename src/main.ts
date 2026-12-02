@@ -740,9 +740,19 @@ async function main() {
       lastT = performance.now();   // 避免关闭后一次性补很多帧
     }
 
-    renderer.updateBackdrop(realDt);
-    renderer.setAct(world.currentAct);
-    renderer.render(world);
+    /*
+     * 菜单层挡住舞台时跳过渲染。
+     *
+     * #stage 此时 opacity 为 0，画了也看不见，但每帧仍要提交
+     * 几十次 draw call。菜单停留期间白白烧 GPU，笔记本上风扇会响。
+     */
+    const sceneVisible = menuUI.currentScreen === 'none';
+
+    if (sceneVisible) {
+      renderer.updateBackdrop(realDt);
+      renderer.setAct(world.currentAct);
+      renderer.render(world);
+    }
 
     /*
      * 关底 BOSS 波才显示两侧立绘。

@@ -27,7 +27,22 @@
      * field-timer 在 body 末尾、z-index 45，却被 canvas 盖住。
      * 给 #stage 一个明确的低层级后，body 上 z-index>0 的元素才能稳定浮在上面。
      */
-    #stage { position: relative; flex-shrink: 0; z-index: 0; }
+    /*
+     * 战斗场景容器：canvas + 全部战斗 HUD。
+     *
+     * 菜单打开时整体淡出（见 menuUI.show），
+     * 否则菜单的半透明背景会透出底下的战场与手牌。
+     */
+    #stage {
+      position: relative;
+      flex-shrink: 0;
+      z-index: 0;
+      transition: opacity 360ms ease;
+    }
+    #stage.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
     /*
      * canvas 必须显式设 z-index:0。
      * 它带 position 参与定位，不设 z-index 时在层叠顺序上
