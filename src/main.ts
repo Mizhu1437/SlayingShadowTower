@@ -22,6 +22,8 @@ import { DeckOverlay } from './ui/deckOverlay';
 import { PassiveSlotsUI } from './ui/passiveSlotsUI';
 import { MenuUI, type MenuPick } from './ui/menuUI';
 import { PauseUI, type PauseAction } from './ui/pauseUI';
+import { menuCursor, type MenuItem } from './ui/menuCursor';
+import { sfx } from './ui/audio';
 
 /**
  * 画面缩放（自适应全屏）。
@@ -222,19 +224,28 @@ async function main() {
    * 否则 reset 会把刚建好的机体覆盖掉。
    */
   function startRun(pick: MenuPick): void {
-    world.setDifficulty(pick.difficulty);
-    world.setCharacter(pick.characterId);
-    world.reset();
-    world.flow.startGame();
+    /*
+     * 经黑场进入对局。
+     *
+     * 菜单画面直接跳成战场会有"啪"一下的突兀感；
+     * 淡到黑再淡回来，中间那一瞬间正好用来生成关卡。
+     */
+    fadeThrough(() => {
+      world.setDifficulty(pick.difficulty);
+      world.setCharacter(pick.characterId);
+      world.reset();
+      world.flow.startGame();
 
-    // 关卡生成放在这里而不是启动时 ——
-    // 菜单阶段不该在后台生成关卡，否则玩家看到的难度
-    // 与实际关卡（可能已按旧难度生成）会对不上。
-    if (!world.startAct(0)) {
-      console.error('关卡生成失败：', world.lastStageError);
-    }
+      // 关卡生成放在这里而不是启动时 ——
+      // 菜单阶段不该在后台生成关卡，否则玩家看到的难度
+      // 与实际关卡（可能已按旧难度生成）会对不上。
+      if (!world.startAct(0)) {
+        console.error('关卡生成失败：', world.lastStageError);
+      }
 
-    gameStarted = true;
+      gameStarted = true;
+      resumeRamp = RAMP_SEC;   // 进场也有一次由慢到常
+    }, 260);
   }
 
   /** 结束一局：生成结算数据并展示 */
@@ -286,11 +297,22 @@ async function main() {
    */
   let paused = false;
 
+  /*
+   * 恢复斜坡。
+   *
+   * 「结束暂停」和「进入对局」都不该是瞬间满速 ——
+   * 从静止直接跳到正常速度，玩家第一秒基本做不出反应，
+   * 容易一回来就中弹。这里用 450ms 把逻辑推进从 25% 拉到 100%。
+   */
+  const RAMP_SEC = 0.45;
+  let resumeRamp = 0;
+
   const pauseUI = new PauseUI(document.body, (action: PauseAction) => {
     switch (action) {
       case 'resume':
         paused = false;
         pauseUI.close();
+        resumeRamp = RAMP_SEC;   // 淡亮 + 加速
         break;
       case 'restart':
         paused = false;
@@ -316,6 +338,7 @@ async function main() {
   function openPause(): void {
     if (!gameStarted || paused) return;
     paused = true;
+    sfx.cancel();          // 暂停用"取消"音，和 X 键的手感一致
     pauseUI.open();
   }
 
@@ -514,10 +537,14 @@ async function main() {
   const overlayTitle = document.getElementById('overlay-title')!;
   const overlayStats = document.getElementById('overlay-stats')!;
   /*
-   * 死亡面板现在是两行横带（.ov-row），不再用 <button>。
-   * 键盘直接 Enter 续关 / Esc 放弃，与东方正作一致，
-   * 所以这里不需要焦点游标 —— 样式在 index.html 里静态定义即可。
+   * 死亡面板：与暂停界面同一套键盘操作（↑↓ 选择 / Z 确定 / X 取消）。
+   *
+   * 原来只认 Enter 和 Esc，和别处不一致 —— 玩家在暂停里习惯了
+   * Z/X，到了续关界面却要换手，这是没必要的认知负担。
    */
+  const ovRows = [
+    ...overlay.querySelectorAll<HTMLElement>('.ov-row'),
+  ];
 
   let overlayShown = false;
 
@@ -534,6 +561,16 @@ async function main() {
     if (shouldShow && !overlayShown) {
       overlayShown = true;
       overlay.classList.remove('hidden');
+
+      const items: MenuItem[] = ovRows.map((row) => ({
+        el: row,
+        onConfirm: () => {
+          if (row.dataset.action === 'continue') doContinue();
+          else doGiveUp();
+        },
+      }));
+      menuCursor.bind(items, { onCancel: () => doGiveUp() });
+
       overlayTitle.textContent = '残机耗尽';
       overlayStats.innerHTML =
         `得分 <b>${world.score}</b>　击破 <b>${world.kills}</b>` +
@@ -541,6 +578,7 @@ async function main() {
     } else if (!shouldShow && overlayShown) {
       overlayShown = false;
       overlay.classList.add('hidden');
+      menuCursor.unbind();
     }
   }
 
@@ -566,6 +604,7 @@ async function main() {
   }
 
   window.addEventListener('keydown', (e) => {
+    sfx.unlock();
     // 暂停打开时，按键全部交给 MenuCursor 处理
     if (paused) return;
 
@@ -582,10 +621,8 @@ async function main() {
         leaveShop();
         e.preventDefault();
       }
-    } else if (world.phase === 'dead') {
-      if (e.key === 'Enter') { doContinue(); e.preventDefault(); }
-      else if (e.key === 'Escape') { doGiveUp(); e.preventDefault(); }
     }
+    // dead 阶段的按键由 MenuCursor 处理（Z 续关 / X 放弃）
   });
 
   let fpsAcc = 0;
@@ -618,9 +655,15 @@ async function main() {
 
     // 输入 → 逻辑
     world.input = input.toInput();
-    if (input.consume('x')) world.pressBomb();
+    // pressBomb() 本身返回"是否真的放出去了"，不用自己比对状态
+    if (input.consume('x') && world.pressBomb()) sfx.spell();
     if (input.consume('c')) world.deck.cycleSelection();
-    if (input.consume('z')) world.playSelectedCard();
+    if (input.consume('z')) {
+      const before = world.deck.pile.handSize;
+      world.playSelectedCard();
+      // 只有真的打出去了才响 —— 能量不足时不该有"使用成功"的反馈
+      if (world.deck.pile.handSize !== before) sfx.card();
+    }
 
     // 牌堆查看：E 抽牌堆 / Q 弃牌堆 / Tab 卡组总览
     if (input.consume('e')) {
@@ -644,7 +687,14 @@ async function main() {
     // 固定步推进。卡组总览打开时暂停 —— 那是玩家做长期规划的时刻，
     // 需要完整注意力，不能边躲弹边看牌组。
     if (!deckOverlay.isOpen && gameStarted && !paused) {
-      loop.advance(realDt, () => {
+      // 恢复斜坡：把喂给固定步长的 dt 压小，逻辑推进自然变慢
+      let scale = 1;
+      if (resumeRamp > 0) {
+        resumeRamp = Math.max(0, resumeRamp - realDt);
+        const t = 1 - resumeRamp / RAMP_SEC;   // 0 → 1
+        scale = 0.25 + 0.75 * t;
+      }
+      loop.advance(realDt * scale, () => {
         world.step();
       });
     } else {

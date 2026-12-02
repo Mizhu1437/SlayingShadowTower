@@ -1377,12 +1377,20 @@
         drop-shadow(0 0 18px rgba(255, 180, 90, 0.55))
         drop-shadow(0 2px 0 rgba(60, 30, 10, 0.9));
     }
+    /*
+     * 副标题。
+     *
+     * 原来字距 7px，字母之间空得很散，"Formless Barrage" 看着像七个单词。
+     * 改成 1px + 古典衬线（Centaur），整行才是一个词。
+     */
     .t-en {
-      margin-top: 4px;
-      font-size: 15px;
-      letter-spacing: 7px;
-      color: #b79ad0;
-      text-shadow: 0 0 14px rgba(160, 130, 210, 0.6);
+      margin-top: 6px;
+      font-family: "Centaur", "Sitka Display", "Bookman Old Style", Georgia, serif;
+      font-style: italic;
+      font-size: 21px;
+      letter-spacing: 1.5px;
+      color: #c2a6dd;
+      text-shadow: 0 0 16px rgba(160, 130, 210, 0.75);
     }
 
     .t-menu {
@@ -1393,18 +1401,32 @@
     }
     .m-row {
       display: flex;
-      align-items: center;
+      align-items: baseline;
       justify-content: center;
-      gap: 12px;
+      gap: 10px;
+      min-width: 320px;
       padding: 7px 34px;
       background: rgba(0, 0, 0, 0.52);
       border-left: 2px solid transparent;
       border-right: 2px solid transparent;
       color: rgba(190, 202, 226, 0.5);
-      font-size: 15px;
-      letter-spacing: 5px;
       transition: color 150ms, background 150ms, border-color 150ms;
     }
+    /* 英文主标签：圆润衬线，字号偏大，是视觉主体 */
+    .m-label {
+      font-family: "Bookman Old Style", "Sitka Display", Georgia, serif;
+      font-size: 19px;
+      letter-spacing: 2px;
+    }
+    /* 中文小注：小两号、压暗、右对齐，只作辅助 */
+    .m-sub {
+      font-family: "KaiTi", "楷体", "STKaiti", serif;
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: rgba(140, 155, 185, 0.42);
+      transition: color 150ms;
+    }
+    .m-row.focused .m-sub { color: rgba(190, 210, 240, 0.72); }
     .m-row.focused {
       background: rgba(0, 0, 0, 0.82);
       color: #ffffff;
@@ -1466,11 +1488,28 @@
     }
     .d-center.focused { transform: scale(1.03); }
 
+    /*
+     * 难度切换的滑动。
+     *
+     * 原来是直接换文本，像瞬移。
+     * 现在旧的向左/右退出、新的从另一侧进入，形成"轮播"的连续感。
+     * 方向由 dir-left / dir-right 两个类决定，JS 只切换类名。
+     */
+    .d-center.slide-out-left  { animation: dOutLeft 150ms ease-in both; }
+    .d-center.slide-out-right { animation: dOutRight 150ms ease-in both; }
+    .d-center.slide-in-left   { animation: dInLeft 210ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+    .d-center.slide-in-right  { animation: dInRight 210ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+
+    @keyframes dOutLeft  { to { opacity: 0; transform: translateX(-46px) scale(0.97); } }
+    @keyframes dOutRight { to { opacity: 0; transform: translateX(46px) scale(0.97); } }
+    @keyframes dInLeft   { from { opacity: 0; transform: translateX(-46px) scale(0.97); } }
+    @keyframes dInRight  { from { opacity: 0; transform: translateX(46px) scale(0.97); } }
+
     .d-name {
-      font-family: "FZShuTi", "STXingkai", "KaiTi", "楷体", serif;
+      font-family: "Centaur", "Sitka Display", "Bookman Old Style", Georgia, serif;
       font-style: italic;
-      font-size: 86px;
-      letter-spacing: 6px;
+      font-size: 92px;
+      letter-spacing: 4px;
       line-height: 1;
       background: linear-gradient(180deg, #ffffff 0%, #bfe6ff 45%, #5f9fd0 100%);
       -webkit-background-clip: text;
@@ -1482,11 +1521,12 @@
       filter: drop-shadow(0 0 38px rgba(150, 215, 255, 0.85));
     }
     .d-cn {
-      margin-top: 2px;
-      font-size: 17px;
-      letter-spacing: 6px;
-      color: #cfe0ff;
-      text-shadow: 0 0 12px rgba(120, 170, 240, 0.6);
+      margin-top: 6px;
+      font-family: "KaiTi", "楷体", "STKaiti", serif;
+      font-size: 22px;
+      letter-spacing: 5px;
+      color: #dbe7ff;
+      text-shadow: 0 0 14px rgba(120, 170, 240, 0.65);
     }
     .d-desc { margin-top: 10px; font-size: 12px; color: #7d8aa8; letter-spacing: 1px; }
     .d-mods {
@@ -1500,9 +1540,11 @@
     }
     .d-mod b { color: #6f7d9c; font-weight: 400; margin-right: 3px; }
     .d-foot {
-      font-size: 12px;
-      color: #6f7d9c;
-      letter-spacing: 2px;
+      font-family: "KaiTi", "楷体", "STKaiti", serif;
+      font-size: 15px;
+      color: #8b98b8;
+      letter-spacing: 4px;
+      text-shadow: 0 0 10px rgba(120, 150, 210, 0.35);
     }
 
     /* ══ ③ 机体 ══ */
@@ -1909,11 +1951,23 @@
       position: fixed;
       inset: 0;
       z-index: 340;
-      padding: 56px 64px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       cursor: none;
       animation: pauseIn 260ms ease both;
     }
-    #pause-screen.hidden { display: none; }
+    /*
+     * 暂停层用 opacity 而不是 display:none。
+     *
+     * display 变化会打断过渡，恢复时就是"啪"一下出现在明亮画面上；
+     * 改成淡出后，玩家视线有一个回神的缓冲。
+     */
+    #pause-screen.hidden {
+      opacity: 0;
+      pointer-events: none;
+      animation: none;
+    }
 
     @keyframes pauseIn {
       from { opacity: 0; }
@@ -1929,11 +1983,19 @@
       background: rgba(4, 6, 12, 0.45);
     }
 
-    .p-panel { position: relative; display: flex; flex-direction: column; gap: 10px; }
+    .p-panel {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: 320px;          /* 限宽，扇形牌才不会拉成一整条 */
+    }
 
     /* 左上角的扇形标题牌：右下大圆角 + 青海波点纹 */
     .p-fan {
-      width: 260px;
+      width: auto;
+      min-width: 260px;
+      align-self: flex-start;
       padding: 14px 26px 18px;
       background:
         radial-gradient(circle at 9px 9px, rgba(255, 236, 170, 0.42) 2.2px, transparent 2.8px) 0 0 / 18px 18px,
@@ -1950,7 +2012,7 @@
       text-shadow: 0 1px 0 rgba(255, 240, 200, 0.5);
     }
 
-    .p-menu { display: flex; flex-direction: column; gap: 1px; width: 320px; }
+    .p-menu { display: flex; flex-direction: column; gap: 1px; width: 100%; }
     .p-row {
       display: flex;
       align-items: center;

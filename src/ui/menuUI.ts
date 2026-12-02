@@ -88,12 +88,13 @@ export class MenuUI {
     const el = document.createElement('div');
     el.className = 'sc sc-title';
 
-    const menu: Array<[string, () => void]> = [
-      ['开始游戏', () => this.show('difficulty')],
-      ['百科大全', () => this.show('library')],
-      ['手册', () => this.show('manual')],
-      ['选项', () => this.show('options')],
-      ['退出', () => this.show('title')],
+    // 菜单用英文，与东方正作的标题界面一致
+    const menu: Array<[string, string, () => void]> = [
+      ['Start', '开始游戏', () => this.show('difficulty')],
+      ['Codex', '百科大全', () => this.show('library')],
+      ['Manual', '手册', () => this.show('manual')],
+      ['Option', '选项', () => this.show('options')],
+      ['Quit', '退出', () => this.show('title')],
     ];
 
     el.innerHTML = `
@@ -103,17 +104,20 @@ export class MenuUI {
           <div class="t-en">〜 Formless Barrage 〜</div>
         </div>
         <div class="t-menu" id="t-menu"></div>
-        <div class="t-copy">本作品是东方 Project 的二次创作</div>
       </div>
     `;
 
     const box = el.querySelector('#t-menu')!;
     const items: MenuItem[] = [];
 
-    for (const [label, action] of menu) {
+    for (const [en, cn, action] of menu) {
       const row = document.createElement('div');
       row.className = 'm-row';
-      row.innerHTML = `<span class="m-mark">▶</span><span class="m-label">${label}</span>`;
+      // 英文主标签 + 右侧小号中文，既保持正作观感又不丢可读性
+      row.innerHTML =
+        `<span class="m-mark">▶</span>` +
+        `<span class="m-label">${en}</span>` +
+        `<span class="m-sub">${cn}</span>`;
       box.appendChild(row);
       items.push({ el: row, onConfirm: action });
     }
@@ -146,11 +150,39 @@ export class MenuUI {
       <div class="d-foot" id="d-foot"></div>
     `;
 
+    /*
+     * 切换难度。
+     *
+     * 旧的先向左/右滑出（150ms），再换文本、从另一侧滑入（210ms）。
+     * 直接改文本会像瞬移，没有"轮播"的连续感。
+     * 动画期间锁住输入，避免连按导致两段动画叠在一起。
+     */
+    let sliding = false;
+
     const step = (dir: -1 | 1) => {
-      const i = DIFFICULTY_ORDER.indexOf(this.difficulty);
-      const n = DIFFICULTY_ORDER.length;
-      this.difficulty = DIFFICULTY_ORDER[(i + dir + n) % n]!;
-      this.syncDifficulty();
+      if (sliding) return;
+      sliding = true;
+
+      const center = el.querySelector<HTMLElement>('.d-center')!;
+      const outCls = dir > 0 ? 'slide-out-left' : 'slide-out-right';
+      const inCls = dir > 0 ? 'slide-in-right' : 'slide-in-left';
+
+      center.classList.add(outCls);
+
+      window.setTimeout(() => {
+        const i = DIFFICULTY_ORDER.indexOf(this.difficulty);
+        const n = DIFFICULTY_ORDER.length;
+        this.difficulty = DIFFICULTY_ORDER[(i + dir + n) % n]!;
+        this.syncDifficulty();
+
+        center.classList.remove(outCls);
+        center.classList.add(inCls);
+
+        window.setTimeout(() => {
+          center.classList.remove(inCls);
+          sliding = false;
+        }, 220);
+      }, 150);
     };
 
     this.menuBindings.set('difficulty', () => {
@@ -177,13 +209,8 @@ export class MenuUI {
     this.diffEl.querySelector('#d-cn')!.textContent = d.desc;
     this.diffEl.querySelector('#d-desc')!.textContent = '';
 
-    // 倍率明细：让玩家看得懂难度具体改了什么
-    this.diffEl.querySelector('#d-mods')!.innerHTML = [
-      ['开火', `×${d.fireIntervalMul}`],
-      ['弹数', `×${d.bulletCountMul}`],
-      ['掉落', `×${d.coinDropMul}`],
-      ['价格', `×${d.priceMul}`],
-    ].map(([k, v]) => `<span class="d-mod"><b>${k}</b> ${v}</span>`).join('');
+    // 不再显示倍率明细 —— 难度对玩家只该是"感觉"，不是一张参数表
+    this.diffEl.querySelector('#d-mods')!.innerHTML = '';
 
     // 左右相邻项的名字，做出"轮播"的感觉
     const n = DIFFICULTY_ORDER.length;
@@ -194,12 +221,12 @@ export class MenuUI {
     arrows[1]!.textContent = `${next} ▶`;
 
     const tips: Record<DifficultyId, string> = {
-      easy: '── 适合初次游玩飞行射击游戏的玩家 ──',
-      normal: '── 标准体验，也是数值设计的基准 ──',
-      hard: '── 每次购买都要取舍，构筑压力明显 ──',
-      lunatic: '── 弹幕极密、资源极紧，留给敢挑战的人 ──',
+      easy: '适合没接触过 STG 的玩家',
+      normal: '非常标准的体验',
+      hard: '颇具挑战的尝试',
+      lunatic: '基米精神搞里头',
     };
-    this.diffEl.querySelector('#d-foot')!.textContent = tips[this.difficulty];
+    this.diffEl.querySelector('#d-foot')!.textContent = `—— ${tips[this.difficulty]} ——`;
   }
 
   // ─────────────────────────────────────────────

@@ -17,6 +17,8 @@
  *   X       取消 / 返回
  */
 
+import { sfx } from './audio';
+
 export interface MenuItem {
   /** 对应的 DOM 元素，游标会给它加/去 .focused */
   el: HTMLElement;
@@ -44,6 +46,8 @@ export class MenuCursor {
   private active = false;
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
+    // 浏览器要求音频上下文由用户手势启动，第一次按键就是最好的时机
+    sfx.unlock();
     if (!this.active) return;
 
     const k = e.key;
@@ -77,17 +81,23 @@ export class MenuCursor {
       case 'z':
       case 'Z':
       case 'Enter':
+        sfx.confirm();
         this.items[this.index]?.onConfirm?.();
         break;
 
       case 'x':
       case 'X':
+        sfx.cancel();
         this.opts.onCancel?.();
         break;
 
       case 'Escape':
-        if (this.opts.cancelOnEsc !== false) this.opts.onCancel?.();
-        else handled = false;
+        if (this.opts.cancelOnEsc !== false) {
+          sfx.cancel();
+          this.opts.onCancel?.();
+        } else {
+          handled = false;
+        }
         break;
 
       default:
@@ -143,6 +153,7 @@ export class MenuCursor {
     if (this.items.length === 0) return;
     const n = this.items.length;
     this.index = (this.index + delta + n) % n;
+    sfx.move();
     this.render();
     this.opts.onChange?.(this.index);
   }
