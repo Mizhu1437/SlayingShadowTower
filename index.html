@@ -2124,9 +2124,94 @@
     .ov-row.focused .ov-mark { opacity: 1; }
 
 
+    /* ══════════ 加载画面 ══════════ */
+    /*
+     * 东方系列的传统：整个屏幕黑掉，右下角一行小字 + 一个转着的阴阳玉。
+     *
+     * 全部用 CSS 画，不引用任何图片 —— 加载画面本身不该成为
+     * 需要等待的资源，否则会出现"为了显示加载界面还得先加载"的尴尬。
+     */
+    #loading {
+      position: fixed;
+      inset: 0;
+      z-index: 900;
+      background: #000;
+      display: flex;
+      align-items: flex-end;
+      justify-content: flex-end;
+      padding: 30px 40px;
+      cursor: none;
+      /* 渐亮退出：淡出后才是标题画面 */
+      transition: opacity 460ms ease;
+    }
+    #loading.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .ld-inner {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .ld-text {
+      font-family: "KaiTi", "楷体", "STKaiti", serif;
+      font-size: 15px;
+      letter-spacing: 3px;
+      color: #b9c6e0;
+      text-shadow: 0 0 10px rgba(120, 160, 230, 0.45);
+      /*
+       * 呼吸感：字本身轻微起伏，配合旋转的阴阳玉，
+       * 让"等待"看起来是活的，而不是卡住了。
+       */
+      animation: ldBreath 2.4s ease-in-out infinite;
+    }
+    @keyframes ldBreath {
+      0%, 100% { opacity: 0.55; }
+      50%      { opacity: 1; }
+    }
+
+    /*
+     * 阴阳玉。
+     *
+     * 画法：一个大圆分成左右两半（左黑右白），
+     * 在上半和下半的圆心各放一个反色圆，
+     * 再在这两个圆的圆心各放一个更小的反色点。
+     * 五层 radial-gradient 叠出来，就是标准的太极图。
+     */
+    .ld-taiji {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 50% 25%, #f4f4f4 0 10%, transparent 11%),
+        radial-gradient(circle at 50% 75%, #111 0 10%, transparent 11%),
+        radial-gradient(circle at 50% 25%, #111 0 24%, transparent 25%),
+        radial-gradient(circle at 50% 75%, #f4f4f4 0 24%, transparent 25%),
+        linear-gradient(90deg, #111 0 50%, #f4f4f4 50% 100%);
+      box-shadow:
+        0 0 16px rgba(150, 190, 255, 0.5),
+        0 0 3px rgba(255, 255, 255, 0.6);
+      animation: ldSpin 1.5s linear infinite;
+    }
+    @keyframes ldSpin {
+      to { transform: rotate(360deg); }
+    }
+
+
   </style>
 </head>
 <body>
+
+  <!-- 加载画面：东方系列式的黑屏 + 右下角「少女祈祷中……」+ 旋转阴阳玉 -->
+  <div id="loading">
+    <div class="ld-inner">
+      <span class="ld-text">少女祈祷中……</span>
+      <div class="ld-taiji" aria-hidden="true"></div>
+    </div>
+  </div>
+
   <div id="stage"></div>
 
   <div id="title">東方戮影塔 〜 Formless Barrage</div>

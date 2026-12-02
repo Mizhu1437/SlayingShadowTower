@@ -25,6 +25,9 @@ import { PauseUI, type PauseAction } from './ui/pauseUI';
 import { menuCursor, type MenuItem } from './ui/menuCursor';
 import { sfx } from './ui/audio';
 
+/** 模块开始执行的时刻。加载画面最短显示时间要用它算。 */
+const BOOT_AT = performance.now();
+
 /**
  * 画面缩放（自适应全屏）。
  *
@@ -350,6 +353,24 @@ async function main() {
   // 这里显式切到 menu，避免开局就在后台跑逻辑。
   world.flow.toMenu();
   menuUI.show('title');
+
+  /*
+   * 收起加载画面。
+   *
+   * 前面的 await（背景纹理、自机贴图、字体）才是真正的耗时部分，
+   * 走到这里说明该加载的都加载完了。
+   *
+   * 加一个最短显示时间：本地热重载时资源几乎瞬间就绪，
+   * 不设下限的话黑屏会一闪而过，看起来像是闪了一下故障。
+   */
+  {
+    const loadingEl = document.getElementById('loading');
+    if (loadingEl) {
+      const MIN_MS = 700;
+      const wait = Math.max(0, MIN_MS - (performance.now() - BOOT_AT));
+      window.setTimeout(() => loadingEl.classList.add('hidden'), wait);
+    }
+  }
 
   // 这些 UI 模块会把元素动态插进 body，必须等它们创建完再定位一次，
   // 否则 syncLayout 找不到 #pile-bar 等节点（早期就是因此漏掉了按钮定位）。
