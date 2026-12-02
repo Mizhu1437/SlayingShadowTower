@@ -451,6 +451,13 @@
 
     /* 右侧空白区：状态列表，垂直居中偏上 */
     /* 位置由 main.ts 的 syncLayout 按战场矩形计算 */
+    /*
+     * 右侧状态区。
+     *
+     * 背景换成和风装饰带（金云 + 青海波 + 右缘金线）。
+     * 左侧留白，文字压在上面 —— 这也是参考作品的做法：
+     * 战场之外不是空白，而是同一套美术语言的延伸。
+     */
     #top-status {
       position: fixed;
       right: auto;
@@ -458,17 +465,47 @@
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: 14px;
+      gap: 13px;
+      padding: 22px 62px 28px 20px;
+      min-width: calc(232px * var(--ui-scale, 1));
       pointer-events: none;
       z-index: 30;
       font-family: "Consolas", "Menlo", monospace;
+      /*
+       * 装饰图铺满，但左侧压一层暗色渐变。
+       *
+       * 生成图的金云集中在右侧，左侧本来就是留白。
+       * 再加一层从左到右逐渐透明的暗色，保证左边文字
+       * 在任何一屏分辨率下都读得清，而不是靠"图本身够暗"。
+       */
+      background:
+        linear-gradient(90deg,
+          rgba(6, 9, 18, 0.94) 0%,
+          rgba(6, 9, 18, 0.86) 52%,
+          rgba(6, 9, 18, 0.28) 100%),
+        url('./art/ui/hud_side.png') right center / 100% 100% no-repeat;
+      border-radius: 4px;
+      filter: drop-shadow(0 8px 26px rgba(0, 0, 0, 0.55));
+    }
+
+    /* 难度名：斜体大字，一眼知道自己在打什么 */
+    .ts-diff {
+      font-family: "Centaur", "Sitka Display", "Bookman Old Style", Georgia, serif;
+      font-style: italic;
+      font-size: calc(30px * var(--ui-scale, 1));
+      letter-spacing: 2px;
+      line-height: 1;
+      color: #d6e8ff;
+      text-shadow: 0 0 18px rgba(120, 175, 245, 0.65);
+      margin-bottom: 2px;
     }
     .ts-row {
       display: flex;
       align-items: center;
       gap: 10px;
       white-space: nowrap;
-      min-width: 150px;
+      min-width: 100%;
+      justify-content: space-between;
     }
     .ts-label {
       font-size: calc(11px * var(--ui-scale, 1));
@@ -2104,6 +2141,7 @@
 
   <!-- 右侧空白区：状态，一行一组 -->
   <div id="top-status">
+    <div class="ts-diff" id="ts-diff">NORMAL</div>
     <div class="ts-row">
       <span class="ts-label">残机</span>
       <span class="ts-stars" id="lives-row"></span>

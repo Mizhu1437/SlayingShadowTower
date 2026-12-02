@@ -65,6 +65,7 @@ SPEC["pixel/pixel_player.png"] = (48, 48, True)
 # 标题背景
 SPEC["ui/title_bg.png"] = (1920, 1080, False)
 SPEC["ui/menu_pattern.png"] = (1600, 1600, False)
+SPEC["ui/hud_side.png"] = (320, 880, False)
 
 # 机体立绘
 SPEC["chara/chara_mokou.png"] = (600, 900, True)

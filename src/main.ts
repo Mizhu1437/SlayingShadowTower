@@ -245,6 +245,10 @@ async function main() {
 
       gameStarted = true;
       resumeRamp = RAMP_SEC;   // 进场也有一次由慢到常
+
+      // 状态区左上角的难度名
+      const diffEl = document.getElementById('ts-diff');
+      if (diffEl) diffEl.textContent = world.difficulty.name.toUpperCase();
     }, 260);
   }
 
