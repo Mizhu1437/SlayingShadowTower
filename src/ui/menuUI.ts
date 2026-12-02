@@ -183,7 +183,7 @@ export class MenuUI {
     // 立绘位置：目前没有立绘素材，用卡图里最能代表她的那张做占位
     const portrait = this.charEl.querySelector('#c-portrait')!;
     portrait.innerHTML = `
-      <img src="./art/cards/houyokutenshou.png" alt="${c.name}"
+      <img src="./art/chara/chara_mokou.png" alt="${c.name}"
            onerror="this.style.display='none'" />
       <div class="c-nameplate">${c.name}</div>
       <div class="c-nameen">${c.nameEn}</div>

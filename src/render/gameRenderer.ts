@@ -5,7 +5,7 @@
  * 所有位置都在逻辑坐标系（384×448），由容器统一放大到屏幕。
  */
 
-import { Application, Container, Graphics, Text } from 'pixi.js';
+import { Application, Assets, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { StageBackdrop } from './stageBackdrop';
 import type { World } from '../core/world';
 import { FIELD_W, FIELD_H } from '../core/world';
@@ -67,6 +67,10 @@ export class GameRenderer {
   private readonly bulletGfx: Graphics[] = [];
 
   private playerGfx!: Graphics;
+  /** 自机像素贴图（加载成功后替换掉几何本体） */
+  private playerSprite: Sprite | null = null;
+  /** 几何兜底本体，贴图就位后隐藏 */
+  private playerFallback: Graphics | null = null;
   private hitboxGfx!: Graphics;
   private playerInvulnRing!: Graphics;
   /** 决死窗口的视觉提示（红色脉冲圆环） */
@@ -223,7 +227,9 @@ export class GameRenderer {
 
   private buildPlayer(): void {
     // 外圈光晕
-    const halo = new Graphics().circle(0, 0, 9).fill({ color: COLORS.player, alpha: 0.28 });
+    // 外圈柔光。半径要大于自机贴图（34px 见方，即半径 17），
+    // 否则会被贴图完全盖住，起不到"自机在发光"的作用。
+    const halo = new Graphics().circle(0, 0, 20).fill({ color: COLORS.player, alpha: 0.22 });
     // 本体（实心圆，不带白色核心）
     //
     // 为什么去掉白核心：自机本体原来中心有个半径 2 的白点，
@@ -232,10 +238,26 @@ export class GameRenderer {
     // 反而失去了"按住 Shift 才能确认判定位置"的信号意义。
     // 判定点必须是低速时唯一出现的那个点。
     const body = new Graphics().circle(0, 0, 5).fill(COLORS.player);
+    this.playerFallback = body;
+
+    /*
+     * 自机贴图。
+     *
+     * 尺寸定 34×34 而不是贴图原尺寸 48：
+     *   1. 战场逻辑尺寸只有 384×448，48px 的自机会占掉 1/8 高度，太大
+     *   2. 34px 在 384 宽的场里约占 1/11，斑马线细节还看得见
+     *
+     * 纹理是异步加载的，所以这里先放一个空 Sprite 占位，
+     * 加载完成后由 loadPlayerSprite() 填进去并隐藏几何本体。
+     */
+    const spr = new Sprite();
+    spr.anchor.set(0.5, 0.5);
+    spr.visible = false;
+    this.playerSprite = spr;
 
     this.playerGfx = new Container() as unknown as Graphics;
     const pc = this.playerGfx as unknown as Container;
-    pc.addChild(halo, body);
+    pc.addChild(halo, body, spr);
 
     // 判定点（低速时显示）
     //
@@ -250,19 +272,20 @@ export class GameRenderer {
     this.hitboxGfx.visible = false;
 
     // 无敌闪烁环
+    // 半径必须大于自机贴图的视觉半径（约 17），否则会像"腰上套了个圈"
     this.playerInvulnRing = new Graphics()
-      .circle(0, 0, 12)
+      .circle(0, 0, 22)
       .stroke({ width: 1.5, color: 0xffd166, alpha: 0.8 });
     this.playerInvulnRing.visible = false;
 
     // 决死窗口提示：三层同心红环
     this.deathbombRing = new Graphics();
     this.deathbombRing
-      .circle(0, 0, 16)
+      .circle(0, 0, 22)
       .stroke({ width: 2, color: 0xff3b5c, alpha: 0.95 })
-      .circle(0, 0, 24)
+      .circle(0, 0, 30)
       .stroke({ width: 1.5, color: 0xff3b5c, alpha: 0.55 })
-      .circle(0, 0, 34)
+      .circle(0, 0, 40)
       .stroke({ width: 1, color: 0xff3b5c, alpha: 0.28 });
     this.deathbombRing.visible = false;
 
@@ -309,6 +332,38 @@ export class GameRenderer {
     // 背景层在最底层，兜底底色必须让位
     if (this.fallbackBg) this.fallbackBg.visible = false;
     this.backdrop = bd;
+  }
+
+  /**
+   * 加载自机像素贴图。
+   *
+   * 必须在 PixiJS 的 Application 初始化之后调用（需要 renderer 就绪）。
+   * 加载失败不影响游戏 —— 会保留几何圆形本体，只是不好看。
+   *
+   * 关键：纹理必须设成 **nearest** 采样。
+   * 像素画用线性采样会糊成一团，那是贴图看起来"脏"的最常见原因。
+   */
+  async loadPlayerSprite(): Promise<void> {
+    if (!this.playerSprite) return;
+
+    const base = import.meta.env.BASE_URL ?? '/';
+    const url = `${base}art/pixel/pixel_player.png`.replace('//', '/');
+
+    try {
+      const tex = await Assets.load<Texture>(url);
+      tex.source.scaleMode = 'nearest';
+
+      const spr = this.playerSprite;
+      spr.texture = tex;
+      // 48 → 34。战场宽 384，34px 约占 1/11，细节能看清
+      spr.scale.set(34 / tex.width);
+      spr.visible = true;
+
+      // 贴图就位后隐藏几何本体，避免两个重叠
+      if (this.playerFallback) this.playerFallback.visible = false;
+    } catch (err) {
+      console.warn('[player] 自机贴图加载失败，保留几何本体', err);
+    }
   }
 
   /** 当前背景的远景纹理（供横版外框做两侧延伸） */
@@ -558,22 +613,61 @@ export class GameRenderer {
 
       // 用半径重建外观（敌人类型少，重建代价可接受）
       const r = e.radius;
+
+      /*
+       * 按体型分档取色。
+       *
+       * 纯色圆在深色背景上像一块污渍，看不出是"会动的活物"。
+       * 这里改成一只抽象的小妖精：发光 + 翅膀 + 眼睛。
+       * 体型分档是为了让玩家一眼分清杂兵与 BOSS ——
+       * 这是弹幕游戏里最要紧的信息之一。
+       */
+      const tier = r <= 14 ? 0 : r <= 23 ? 1 : r <= 31 ? 2 : 3;
+      const PALETTE = [
+        { body: 0x9b6bd6, glow: 0xb98cf0, wing: 0xd9c4ff }, // 杂兵：紫
+        { body: 0x8f5ad0, glow: 0xb47ce8, wing: 0xd0b0ff }, // 精英：深紫
+        { body: 0xc08a3a, glow: 0xffcf6b, wing: 0xffe6a8 }, // 道中：金
+        { body: 0xd84a4a, glow: 0xff8a6b, wing: 0xffc4a8 }, // 关底：赤
+      ][tier]!;
+
       g.clear();
       if (e.dead) {
         // 消散：放大 + 变淡
         const t = e.fadeOut / 0.25;
         g.circle(0, 0, r * (1 + (1 - t) * 0.8))
-          .fill({ color: COLORS.enemy, alpha: t * 0.6 });
+          .fill({ color: PALETTE.glow, alpha: t * 0.6 });
       } else if (e.hitFlash > 0) {
         g.circle(0, 0, r).fill(COLORS.enemyFlash);
+        g.circle(0, 0, r * 1.2).fill({ color: 0xffffff, alpha: 0.25 });
       } else {
-        g.circle(0, 0, r).fill(COLORS.enemy);
+        // 外发光
+        g.circle(0, 0, r * 1.28).fill({ color: PALETTE.glow, alpha: 0.13 });
+
+        // 左右翅膀：两个压扁的椭圆，半透明。
+        // 翼展控制在体型的 1.9 倍以内，否则大怪的翅膀会盖住整个场地。
+        const wingW = r * 0.78;
+        const wingH = r * 0.5;
+        g.ellipse(-r * 0.92, -r * 0.12, wingW, wingH)
+          .fill({ color: PALETTE.wing, alpha: 0.32 });
+        g.ellipse(r * 0.92, -r * 0.12, wingW, wingH)
+          .fill({ color: PALETTE.wing, alpha: 0.32 });
+
+        // 本体
+        g.circle(0, 0, r).fill(PALETTE.body);
+
+        // 内圈提亮，做出球面感
+        g.circle(0, -r * 0.12, r * 0.62).fill({ color: PALETTE.glow, alpha: 0.55 });
+
+        // 眼睛：一个干净的白点，让圆有"朝向"
+        g.circle(0, -r * 0.18, Math.max(1.1, r * 0.16))
+          .fill({ color: 0xffffff, alpha: 0.92 });
+
         // 血条
         if (e.maxHp > 1 && e.hp < e.maxHp) {
           const w = r * 2;
           const ratio = e.hp / e.maxHp;
-          g.rect(-r, -r - 5, w, 2.4).fill({ color: 0x1a2135, alpha: 0.9 });
-          g.rect(-r, -r - 5, w * ratio, 2.4).fill(0xffd166);
+          g.rect(-r, -r - 6, w, 2.4).fill({ color: 0x1a2135, alpha: 0.9 });
+          g.rect(-r, -r - 6, w * ratio, 2.4).fill(0xffd166);
         }
       }
     }

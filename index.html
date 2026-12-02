@@ -1283,6 +1283,17 @@
     .sc.hidden { display: none; }
 
     /* ── ① 标题画面 ── */
+    /* 背景用 title_bg.png；中央再叠一层压暗，保证标题文字可读 */
+    .sc-title {
+      background:
+        radial-gradient(ellipse at 50% 42%,
+          rgba(4, 6, 12, 0.18) 0%,
+          rgba(4, 6, 12, 0.72) 62%,
+          rgba(4, 6, 12, 0.92) 100%),
+        url('./art/ui/title_bg.png') center / cover no-repeat,
+        #04060c;
+    }
+
     .t-wrap {
       display: flex;
       flex-direction: column;

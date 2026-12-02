@@ -170,6 +170,7 @@ async function main() {
   frame.fieldHost.addChild(renderer.root);
   // 四幕背景需要先从 public/art 加载纹理
   await renderer.initBackdrop();
+  await renderer.loadPlayerSprite();
   renderer.initFieldTimer();
   // 两侧延伸铺满窗口剩余空间
   const farTex = renderer.backdropFarTexture;
