@@ -322,8 +322,10 @@ export class MenuUI {
         const row = document.createElement('div');
         row.className = 'l-item';
         row.innerHTML = `
-          <img src="./art/cards/${c.id.replace(/_\d+$/, '')}.png" alt=""
-               onerror="this.style.display='none'" />
+          <span class="card-art sm" data-name="${c.name}">
+            <img src="./art/cards/${c.id.replace(/_\d+$/, '')}.png" alt=""
+                 onerror="this.parentNode.classList.add('missing')" />
+          </span>
           <div class="l-item-text">
             <div class="l-item-name">${c.name}</div>
             <div class="l-item-meta">${c.type === 'active' ? `${c.energy} 费` : '被动'}　${c.price} 蜃銭</div>
@@ -338,8 +340,10 @@ export class MenuUI {
         if (!c) return;
         el.querySelector('#l-detail')!.innerHTML = `
           <div class="l-d-big">
-            <img src="./art/cards/${c.id.replace(/_\d+$/, '')}.png" alt=""
-                 onerror="this.style.display='none'" />
+            <span class="card-art" data-name="${c.name}">
+              <img src="./art/cards/${c.id.replace(/_\d+$/, '')}.png" alt=""
+                   onerror="this.parentNode.classList.add('missing')" />
+            </span>
           </div>
           <div class="l-d-name">${c.name}</div>
           <div class="l-d-text">${c.text}</div>
@@ -435,23 +439,30 @@ export class MenuUI {
     const el = document.createElement('div');
     el.className = 'sc sc-result';
     el.innerHTML = `
-      <div class="r-panel">
-        <div class="r-grade" id="r-grade">A</div>
-        <div class="r-label" id="r-label">通关</div>
-        <div class="r-score-row">
-          <span class="r-score-label">得分</span>
-          <span class="r-score" id="r-score">0</span>
+      <div class="r-wrap">
+        <div class="r-head"><span>对 局 结 算</span></div>
+        <div class="r-panel">
+          <div class="r-grade" id="r-grade">A</div>
+          <div class="r-label" id="r-label">通关</div>
+          <div class="r-score-row">
+            <span class="r-score-label">得分</span>
+            <span class="r-score" id="r-score">0</span>
+          </div>
+          <div class="r-grid" id="r-grid"></div>
         </div>
-        <div class="r-grid" id="r-grid"></div>
         <div class="r-actions" id="r-actions">
-          <div class="r-btn" data-a="again">再来一局</div>
-          <div class="r-btn" data-a="title">返回标题</div>
+          <div class="m-row" data-a="again">
+            <span class="m-mark">▶</span><span class="m-label">再来一局</span>
+          </div>
+          <div class="m-row" data-a="title">
+            <span class="m-mark">▶</span><span class="m-label">返回标题</span>
+          </div>
         </div>
       </div>
     `;
 
     this.menuBindings.set('result', () => {
-      const btns = [...el.querySelectorAll<HTMLElement>('.r-btn')];
+      const btns = [...el.querySelectorAll<HTMLElement>('.r-actions .m-row')];
       const items: MenuItem[] = btns.map((b) => ({
         el: b,
         onConfirm: () => {

@@ -241,7 +241,38 @@ async function main() {
   function endRun(outcome: 'cleared' | 'gaveup'): void {
     gameStarted = false;
     world.flow.onCleared();
-    menuUI.showResult(world.buildRunStats(outcome));
+    const stats = world.buildRunStats(outcome);
+
+    /*
+     * 经过一次黑场再显示结算。
+     *
+     * 战斗画面直接换成结算面板会有"啪一下跳过去"的廉价感。
+     * 220ms 的黑场给眼睛一个换场缓冲，也是东方正作里进结算的常见处理。
+     *
+     * 注意 stats 必须在淡出**之前**算好 —— 淡出期间世界状态已经终止，
+     * 放到回调里再算会拿到被 onCleared 影响过的数据。
+     */
+    fadeThrough(() => menuUI.showResult(stats));
+  }
+
+  /*
+   * 黑场过渡层。
+   *
+   * 只做一件事：淡到全黑 → 执行回调 → 再淡回来。
+   * 回调期间界面已经换成新的，所以看起来就是"黑一下，换了个画面"。
+   */
+  const fadeEl = document.createElement('div');
+  fadeEl.id = 'fade';
+  document.body.appendChild(fadeEl);
+
+  function fadeThrough(mid: () => void, hold = 220): void {
+    fadeEl.classList.add('on');
+    window.setTimeout(() => {
+      mid();
+      // 等一帧，确保新界面已经挂到 DOM 上再撤黑，
+      // 否则会出现"黑还没退，旧画面还在"的闪帧
+      requestAnimationFrame(() => fadeEl.classList.remove('on'));
+    }, hold);
   }
 
   // 标题 → 难度 → 机体 → 对局，三步分屏由 MenuUI 内部管理
@@ -482,8 +513,11 @@ async function main() {
   const overlay = document.getElementById('overlay')!;
   const overlayTitle = document.getElementById('overlay-title')!;
   const overlayStats = document.getElementById('overlay-stats')!;
-  const btnContinue = document.getElementById('btn-continue')!;
-  const btnGiveUp = document.getElementById('btn-giveup')!;
+  /*
+   * 死亡面板现在是两行横带（.ov-row），不再用 <button>。
+   * 键盘直接 Enter 续关 / Esc 放弃，与东方正作一致，
+   * 所以这里不需要焦点游标 —— 样式在 index.html 里静态定义即可。
+   */
 
   let overlayShown = false;
 
@@ -504,10 +538,6 @@ async function main() {
       overlayStats.innerHTML =
         `得分 <b>${world.score}</b>　击破 <b>${world.kills}</b>` +
         `<br>是否续关？`;
-      btnContinue.textContent = '续关';
-      btnContinue.dataset.action = 'continue';
-      btnGiveUp.textContent = '放弃';
-      btnGiveUp.dataset.action = 'giveup';
     } else if (!shouldShow && overlayShown) {
       overlayShown = false;
       overlay.classList.add('hidden');

@@ -1691,7 +1691,45 @@
       border-left: 2px solid transparent;
       transition: background 140ms, border-color 140ms;
     }
-    .l-item img { width: 34px; height: 34px; object-fit: cover; border-radius: 2px; }
+    /*
+     * 卡图占位。
+     *
+     * 卡面由作者自行设计，目前只画了一部分，缺图的卡会加载失败。
+     * 直接留空会是一个黑洞，很难看；这里改成显示卡名 +
+     * 一层暗色斜纹，既表明"图还没画"，也不会破坏版式。
+     */
+    .card-art {
+      display: block;
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 3px;
+      overflow: hidden;
+      background: linear-gradient(150deg, #131a2c, #0a0e18);
+    }
+    .card-art.sm { width: 34px; height: 34px; flex: 0 0 34px; }
+    .card-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .card-art.missing img { display: none; }
+    .card-art.missing::after {
+      content: attr(data-name);
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px;
+      text-align: center;
+      font-size: 10px;
+      line-height: 1.3;
+      letter-spacing: 1px;
+      color: #5c6885;
+      background:
+        repeating-linear-gradient(45deg,
+          rgba(255, 255, 255, 0.028) 0 6px,
+          transparent 6px 12px);
+    }
+    .l-d-big .card-art { width: 100%; aspect-ratio: 1; }
+    .l-d-big .card-art.missing::after { font-size: 17px; letter-spacing: 3px; }
     .l-item.focused {
       background: rgba(0, 0, 0, 0.85);
       border-left-color: #9fe3ff;
@@ -1801,6 +1839,27 @@
     .o-foot { font-size: 11px; color: #55607a; }
 
     /* ══ ⑦ 结算 ══ */
+    .r-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    .r-head {
+      padding: 5px 44px;
+      background: rgba(0, 0, 0, 0.65);
+      color: #d8e4ff;
+      font-size: 19px;
+      letter-spacing: 10px;
+      border-bottom: 1px solid rgba(120, 150, 200, 0.3);
+    }
+    /* 按钮复用标题菜单的横带样式，两个界面的操作手感保持一致 */
+    .r-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 300px;
+    }
     .r-panel {
       width: min(480px, 92vw);
       display: flex;
@@ -1843,23 +1902,6 @@
     .r-v { color: #c8d4ee; font-weight: 600; }
     .r-actions {
       display: flex; gap: 10px; width: 100%; margin-top: 8px;
-    }
-    .r-btn {
-      flex: 1;
-      padding: 11px;
-      text-align: center;
-      background: #12172a;
-      border: 1px solid #26304d;
-      border-radius: 6px;
-      color: #c8d4ee;
-      font-size: 13px;
-      letter-spacing: 2px;
-    }
-    .r-btn.focused {
-      border-color: #9fe3ff;
-      color: #fff;
-      box-shadow: 0 0 22px rgba(159, 227, 255, 0.3);
-      text-shadow: 0 0 12px rgba(159, 227, 255, 0.8);
     }
 
     /* ══════ 暂停界面 ══════ */
@@ -1929,6 +1971,58 @@
     }
     .p-mark { opacity: 0; color: #9fe3ff; font-size: 10px; }
     .p-row.focused .p-mark { opacity: 1; }
+
+
+    /* ══════ 黑场转场 ══════ */
+    /*
+     * 战斗结束 → 结算之间需要一次黑场。
+     *
+     * 直接把战斗画面换成结算面板会有"啪一下跳过去"的廉价感；
+     * 用一个纯黑层淡入淡出，给眼睛一个换场的缓冲，
+     * 这也是东方正作里进入结算时的常见处理。
+     */
+    #fade {
+      position: fixed;
+      inset: 0;
+      z-index: 500;
+      background: #000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 220ms ease;
+    }
+    #fade.on { opacity: 1; }
+
+
+    /* 死亡面板的操作项：与标题菜单同一套横带语言 */
+    .ov-menu {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      width: 100%;
+      margin-top: 4px;
+    }
+    .ov-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 8px 20px;
+      background: rgba(0, 0, 0, 0.5);
+      border-left: 2px solid transparent;
+      color: rgba(200, 212, 238, 0.55);
+      font-size: 14px;
+      letter-spacing: 4px;
+      cursor: none;
+      transition: color 150ms, background 150ms, border-color 150ms;
+    }
+    .ov-row.focused {
+      background: rgba(0, 0, 0, 0.85);
+      color: #fff;
+      border-left-color: #9fe3ff;
+      text-shadow: 0 0 12px rgba(159, 227, 255, 0.9);
+    }
+    .ov-mark { opacity: 0; color: #9fe3ff; font-size: 10px; }
+    .ov-row.focused .ov-mark { opacity: 1; }
 
 
   </style>
@@ -2003,9 +2097,13 @@
     <div id="overlay-box">
       <div id="overlay-title">残机耗尽</div>
       <div id="overlay-stats"></div>
-      <div class="btn-row">
-        <button class="btn primary" id="btn-continue" data-action="continue">续关</button>
-        <button class="btn" id="btn-giveup" data-action="giveup">放弃</button>
+      <div class="ov-menu">
+        <div class="ov-row focused" data-action="continue">
+          <span class="ov-mark">▶</span><span>续　关</span>
+        </div>
+        <div class="ov-row" data-action="giveup">
+          <span class="ov-mark">▶</span><span>放　弃</span>
+        </div>
       </div>
       <div class="btn-hint"><kbd>Enter</kbd> 续关　<kbd>Esc</kbd> 放弃</div>
     </div>
