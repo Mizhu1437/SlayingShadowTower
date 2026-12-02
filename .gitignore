@@ -51,4 +51,4 @@ pnpm-debug.log*
 vibe_images/
 .tmp_face/
 docs/art/_references/
-docs/art/_pixel_preview.png
+docs/art/_*.png
