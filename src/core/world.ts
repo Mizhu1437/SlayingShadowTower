@@ -414,16 +414,21 @@ export class World {
     if (!this.startAct(actIndex)) return false;
 
     const target = Math.max(1, Math.min(waveNumber, this.waves.totalWaves));
-    if (target <= 1) return true;
 
-    // 把前面的波次直接跳过（用超大 dt 触发推进，不等待生成）
-    for (let i = 1; i < target; i++) {
-      this.waves.step(99999);
-      if (this.waves.phase !== 'running') break;
-    }
+    /*
+     * 直接设置波次索引，而不是用 step(超大 dt) 循环推进。
+     *
+     * 原来的写法借 step 的副作用来跳过前面的波次，实测跳到最后一波时
+     * 会推过头 —— 波次直接变成 done，调用方拿到的是一个已经结束的关卡。
+     * debugSetWave 没有这个歧义：波次内容、生成游标、计时全部归零，
+     * 下一次 step 就是这一波的第一帧。
+     */
+    if (!this.waves.debugSetWave(target - 1)) return false;
 
     this.enemies.length = 0;
     this.pendingSpawns.length = 0;
+    this.enemyBullets.clear();
+    this.coinDrops.length = 0;
     return true;
   }
 
@@ -1344,7 +1349,21 @@ export class World {
   get aliveEnemyCount(): number {
     let n = 0;
     for (const e of this.enemies) if (!e.dead) n++;
-    return n;
+
+    /*
+     * 还在待生成队列里的一起算"活着"。
+     *
+     * 为什么：波次运行器在同一帧里先 spawn、再判断"是否全灭"。
+     * 而 spawn 只是把敌人放进 pendingSpawns，真正进入 enemies
+     * 要等下一帧开头的"生成排队中的敌人"。
+     *
+     * 于是存在一个致命的一帧空窗：
+     *   boss 波第一帧生成 → 进了队列 → 此时 enemies 还是空的
+     *   → aliveCount 返回 0 → 被判定为"全灭" → 直接推进到下一波
+     *
+     * 表现就是 BOSS 波刚开头就自己结束了，玩家根本打不到 BOSS。
+     */
+    return n + this.pendingSpawns.length;
   }
 
   /**

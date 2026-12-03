@@ -191,4 +191,30 @@ export class WaveRunner {
   get waveSpawnedCount(): number {
     return this.spawnedThisWave;
   }
+
+  /**
+   * 调试用：直接跳到第 N 波（0 起），不经过前面那些波。
+   *
+   * 为什么不用 step(超大 dt) 循环推进：
+   *   step 的职责是"推进一帧"，用它来跳波是在借副作用。
+   *   实测跳到最后一波时会被推过头 —— 波次直接变成 done，
+   *   调用方拿到的是一个已经结束的关卡，而不是等待开打的 BOSS 波。
+   *
+   * 直接改索引没有歧义：波次内容、生成游标、计时全部归零，
+   * 下一次 step 就是这一波的第一帧。
+   */
+  debugSetWave(index: number): boolean {
+    if (this.phase !== 'running' || !this.stage) return false;
+
+    const total = this.stage.waves.length;
+    if (total === 0) return false;
+
+    this.waveIndex = Math.max(0, Math.min(index, total - 1));
+    this.waveTime = 0;
+    this.spawnCursor = 0;
+    this.spawnedThisWave = 0;
+    this.waveTimedOut = false;
+    this.pausedMidway = false;
+    return true;
+  }
 }
