@@ -481,26 +481,21 @@
       flex-direction: column;
       align-items: flex-start;
       gap: 13px;
-      padding: 22px 62px 28px 20px;
-      min-width: calc(232px * var(--ui-scale, 1));
+      padding: 26px 22px 28px 20px;
+      min-width: calc(210px * var(--ui-scale, 1));
       pointer-events: none;
       z-index: 30;
       font-family: "Consolas", "Menlo", monospace;
       /*
-       * 装饰图铺满，但左侧压一层暗色渐变。
+       * 不再有自己的底板。
        *
-       * 生成图的金云集中在右侧，左侧本来就是留白。
-       * 再加一层从左到右逐渐透明的暗色，保证左边文字
-       * 在任何一屏分辨率下都读得清，而不是靠"图本身够暗"。
+       * 原来铺一张 hud_side.png 当背景，结果是在装饰栏上又叠了
+       * 一块独立的方盒子，看起来像贴在画面上的便利贴。
+       * 现在完全透明，靠文字描边与投影保证可读，
+       * 数据直接长在装饰栏的纹样上。
        */
-      background:
-        linear-gradient(90deg,
-          rgba(6, 9, 18, 0.94) 0%,
-          rgba(6, 9, 18, 0.86) 52%,
-          rgba(6, 9, 18, 0.28) 100%),
-        url('./art/ui/hud_side.png') right center / 100% 100% no-repeat;
-      border-radius: 4px;
-      filter: drop-shadow(0 8px 26px rgba(0, 0, 0, 0.55));
+      background: none;
+      filter: none;
     }
 
     /* 难度名：斜体大字，一眼知道自己在打什么 */
@@ -524,15 +519,16 @@
     }
     .ts-label {
       font-size: calc(11px * var(--ui-scale, 1));
-      color: #7d8aa8;
+      color: #95a3c2;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 10px rgba(0, 0, 0, 0.8);
       letter-spacing: 2px;
       min-width: calc(34px * var(--ui-scale, 1));
     }
     .ts-num {
       font-size: calc(19px * var(--ui-scale, 1));
       font-weight: 700;
-      color: #9fe3ff;
-      text-shadow: 0 0 8px rgba(159, 227, 255, 0.45);
+      color: #b6ecff;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 12px rgba(159, 227, 255, 0.6);
     }
     .ts-coin { width: 18px; height: 18px; image-rendering: pixelated; }
 
@@ -846,6 +842,7 @@
      */
     #pile-bar {
       position: fixed;
+      /* left/padding 由 syncLayout 按装饰栏宽度设置 */
       top: auto;
       bottom: 14px;
       display: flex;
@@ -2237,9 +2234,10 @@
     .bb-side {
       position: absolute;
       bottom: 0;
-      width: 21vw;
-      max-width: 340px;
-      min-width: 190px;
+      /* 宽度对齐最外黑区（约 12.5vw），立绘正好落在框外那块空地上 */
+      width: 12.6vw;
+      max-width: 260px;
+      min-width: 130px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -2276,8 +2274,8 @@
     }
     .bb-cn {
       font-family: "FZShuTi", "STXingkai", "KaiTi", "楷体", serif;
-      font-size: calc(21px * var(--ui-scale, 1));
-      letter-spacing: 6px;
+      font-size: calc(18px * var(--ui-scale, 1));
+      letter-spacing: 5px;
       color: rgba(232, 240, 255, 0.9);
       text-shadow: 0 0 16px rgba(20, 30, 60, 0.95), 0 2px 6px rgba(0, 0, 0, 0.9);
     }
@@ -2294,6 +2292,106 @@
     .bb-side.empty { display: none; }
 
 
+    /* ══════════ 战斗外框：五段式布局 ══════════ */
+    /*
+     * 屏幕横向分成五段：
+     *   [最外黑区] [装饰栏] [战斗区] [装饰栏] [最外黑区]
+     *
+     * 战斗区是 canvas 里的滚动背景；两侧是**固定的 2D 装饰**，
+     * 两者刻意做出区分 —— 玩家一眼就能看出「哪里在打、哪里是信息」。
+     *
+     * 最外两块平时纯黑，Boss 战时正好承接两侧立绘（立绘由
+     * bossBanners 控制，fixed 定位，视觉上落在这两块里）。
+     */
+    #battle-frame {
+      position: absolute;
+      inset: 0;
+      z-index: 1;              /* canvas 是 z-index:0，侧栏压在它上面 */
+      display: flex;
+      pointer-events: none;
+    }
+
+    .bf-left,
+    .bf-right {
+      flex: 1 1 auto;
+      display: flex;
+      min-width: 0;
+    }
+    /* 战场占位：宽度由 syncLayout 用 JS 设成真实的战场宽度 */
+    .bf-gap { flex: 0 0 auto; }
+
+    /* 最外黑区：平时纯黑，Boss 战时立绘从这里浮现 */
+    .bf-edge {
+      flex: 0 0 38%;
+      background: #000;
+    }
+    .bf-left  .bf-edge { border-right: 1px solid rgba(122, 150, 200, 0.16); }
+    .bf-right .bf-edge { border-left:  1px solid rgba(122, 150, 200, 0.16); }
+
+    /*
+     * 装饰栏：固定的和风底纹，不随战斗滚动。
+     * 用 menu_pattern 平铺 + 一层竖向渐变压暗，
+     * 越靠近战场越亮，形成"向中间聚焦"的引导。
+     */
+    .bf-panel {
+      flex: 1 1 auto;
+      position: relative;   /* .bf-title 以它为锚点，否则会跑到屏幕正中 */
+      background:
+        linear-gradient(90deg,
+          rgba(3, 5, 10, 0.97) 0%,
+          rgba(4, 7, 14, 0.82) 55%,
+          rgba(6, 10, 20, 0.62) 100%),
+        url('./art/ui/menu_pattern.png') center / cover no-repeat;
+      background-blend-mode: normal;
+      border-right: 1px solid rgba(122, 150, 200, 0.14);
+    }
+    .bf-right .bf-panel {
+      background:
+        linear-gradient(270deg,
+          rgba(3, 5, 10, 0.97) 0%,
+          rgba(4, 7, 14, 0.82) 55%,
+          rgba(6, 10, 20, 0.62) 100%),
+        url('./art/ui/menu_pattern.png') center / cover no-repeat;
+      background-blend-mode: normal;
+      border-right: none;
+      border-left: 1px solid rgba(122, 150, 200, 0.14);
+    }
+
+
+    /* 侧栏里的作品标题：中文竖排，英文压在下面横排 */
+    .bf-title {
+      position: absolute;
+      top: 54px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      pointer-events: none;
+    }
+    .bf-title-cn {
+      writing-mode: vertical-rl;
+      font-family: "FZShuTi", "STXingkai", "KaiTi", "楷体", serif;
+      font-size: calc(34px * var(--ui-scale, 1));
+      letter-spacing: 12px;
+      line-height: 1;
+      background: linear-gradient(180deg, rgba(255, 240, 208, 0.5), rgba(214, 154, 78, 0.34));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 0 20px rgba(255, 180, 90, 0.18));
+    }
+    .bf-title-en {
+      writing-mode: horizontal-tb;
+      font-family: "Centaur", "Sitka Display", Georgia, serif;
+      font-style: italic;
+      font-size: calc(10px * var(--ui-scale, 1));
+      letter-spacing: 2px;
+      color: rgba(170, 150, 200, 0.34);
+    }
+
+
   </style>
 </head>
 <body>
@@ -2306,9 +2404,28 @@
     </div>
   </div>
 
-  <div id="stage"></div>
-
-  <div id="title">東方戮影塔 〜 Formless Barrage</div>
+  <div id="stage">
+    <!--
+      战斗外框：把屏幕分成「最外黑区 / 装饰栏 / 战斗区 / 装饰栏 / 最外黑区」五段。
+      最外两块平时是黑的，Boss 战时正好用来承接两侧立绘。
+    -->
+    <div id="battle-frame">
+      <div class="bf-left">
+        <div class="bf-edge"></div>
+        <div class="bf-panel">
+          <div class="bf-title">
+            <div class="bf-title-cn">東方戮影塔</div>
+            <div class="bf-title-en">Formless Barrage</div>
+          </div>
+        </div>
+      </div>
+      <div class="bf-gap"></div>
+      <div class="bf-right">
+        <div class="bf-panel"></div>
+        <div class="bf-edge"></div>
+      </div>
+    </div>
+  </div>
 
   <!-- 手牌与能量（DOM 实现，位于场地下方） -->
 

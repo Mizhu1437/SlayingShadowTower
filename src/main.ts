@@ -117,6 +117,10 @@ async function main() {
     // 手牌卡片整体缩放，跟随 uiScale
     document.documentElement.style.setProperty('--ui-scale', String(v.uiScale));
 
+    // 外框中间的占位必须和真实战场等宽，两侧装饰栏才能对齐战场边缘
+    const gap = document.querySelector<HTMLElement>('.bf-gap');
+    if (gap) gap.style.width = `${v.fieldW}px`;
+
     /*
      * 两个牌堆按钮：贴在战斗框**左右两侧的外面**，与手牌同一水平带。
      *
@@ -135,8 +139,10 @@ async function main() {
       bar.style.top = `${Math.round(rowY + 40 * v.uiScale)}px`;
       bar.style.bottom = 'auto';
       bar.style.justifyContent = 'space-between';
-      bar.style.paddingLeft = `${Math.round(24 * v.uiScale)}px`;
-      bar.style.paddingRight = `${Math.round(24 * v.uiScale)}px`;
+      // 左右内边距等于"最外黑区"的宽度，按钮就落进装饰栏里
+      const edgeW = Math.round(v.fieldX * 0.38);
+      bar.style.paddingLeft = `${edgeW + Math.round(10 * v.uiScale)}px`;
+      bar.style.paddingRight = `${edgeW + Math.round(10 * v.uiScale)}px`;
       bar.style.boxSizing = 'border-box';
     }
 
@@ -151,7 +157,13 @@ async function main() {
       }
     }
 
-    // 被动符卡区：贴左下，底边在弃牌堆按钮上方
+    /*
+     * 被动符卡区：放到左装饰栏里。
+     *
+     * 原来贴屏幕最左，那里现在是最外侧的立绘区 ——
+     * Boss 战时立绘正好从那儿升起，两者会叠在一起。
+     * 移到战场左侧的装饰栏后，既不挡立绘，也离手牌更近。
+     */
     const ps = document.getElementById('passive-slots');
     if (ps) {
       const barEl = document.getElementById('pile-bar');
@@ -159,6 +171,10 @@ async function main() {
       const btnH = 34 * v.uiScale;
       const topY = barTop ? barTop - btnH - 12 * v.uiScale : v.vh - 120;
       ps.style.top = `${Math.round(topY - 100 * v.uiScale)}px`;
+
+      // 左装饰栏的中心位置（战场左缘再往里收一些）
+      const panelW = v.fieldX * 0.38;
+      ps.style.left = `${Math.round(v.fieldX - panelW + (panelW - 168) / 2)}px`;
     }
 
     // 状态栏：贴在战场右缘外，垂直居中偏上
@@ -183,10 +199,17 @@ async function main() {
   const farTex = renderer.backdropFarTexture;
   // 视口剩余宽度 / 2，再除以缩放 = 单侧逻辑宽度
   const sideLogical = (L.vw - L.fieldW) / 2 / L.scale;
-  if (farTex) {
-    frame.setEdgeSource(farTex, sideLogical);
-    frame.buildFieldBorder();
-  }
+  /*
+   * 两侧不再拉伸战斗背景。
+   *
+   * 原来是从 far 纹理切 24px 边缘横向拉满，结果两侧和战场
+   * 共用同一张图 —— 战斗区在滚动、两侧跟着一起滚，看起来
+   * 像同一块布被扯开。现在两侧改由 DOM 的 #battle-frame 承担：
+   * 固定不变的装饰底纹 + 最外黑区，与战场明确分开。
+   */
+  void farTex;
+  void sideLogical;
+  frame.buildFieldBorder();
   const loop = new FixedStep();
   const handUI = new HandUI(document.getElementById('hand-area')!);
 
