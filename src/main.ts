@@ -8,7 +8,7 @@
  */
 
 import { Application } from 'pixi.js';
-import { World } from './core/world';
+import { World, FIELD_W, FIELD_H } from './core/world';
 import { FixedStep } from './core/loop';
 import { Input } from './render/input';
 import { GameRenderer } from './render/gameRenderer';
@@ -194,6 +194,7 @@ async function main() {
   // 四幕背景需要先从 public/art 加载纹理
   await renderer.initBackdrop();
   await renderer.loadPlayerSprite();
+  await renderer.loadFairySprite();
   renderer.initFieldTimer();
   // 两侧延伸铺满窗口剩余空间
   const farTex = renderer.backdropFarTexture;
@@ -350,6 +351,9 @@ async function main() {
    */
   const RAMP_SEC = 0.45;
   let resumeRamp = 0;
+
+  /** 上一帧的自机残机，用于侦测中弹 */
+  let lastLives = 3;
 
   const pauseUI = new PauseUI(document.body, (action: PauseAction) => {
     switch (action) {
@@ -709,7 +713,35 @@ async function main() {
     if (consoleOpen) {
       world.input = { dx: 0, dy: 0, focus: false };
       input.clearPressed();
-      renderer.render(world);
+      renderer.render(world, realDt);
+
+    /*
+     * 战斗特效触发。
+     *
+     * 渲染层只读 World，但"刚刚发生了什么"需要一个上帧对比 ——
+     * 所以放在这里：main 本来就是事件的观察者。
+     *
+     * 击破爆散不在这里：它在 renderEnemies 里用敌人自己的
+     * dead 标记触发，那里能拿到精确的坐标。
+     */
+    {
+      // 自机中弹：残机减少
+      if (world.player.lives < lastLives) {
+        renderer.fx.playerHit();
+      }
+      lastLives = world.player.lives;
+
+      // 符卡清屏：本步刚放出去
+      if (world.bombFlashThisStep) {
+        renderer.fx.shockwave(
+          world.player.x,
+          world.player.y,
+          0x9fe3ff,
+          FIELD_W,
+          FIELD_H,
+        );
+      }
+    }
       handUI.render(world.deck);
       syncOverlay();
       return;
@@ -774,7 +806,7 @@ async function main() {
     if (sceneVisible) {
       renderer.updateBackdrop(realDt);
       renderer.setAct(world.currentAct);
-      renderer.render(world);
+      renderer.render(world, realDt);
     }
 
     /*
@@ -947,6 +979,8 @@ async function main() {
   });
 
   (window as unknown as { __world: World }).__world = world;
+  // 调试：暴露特效层，便于手动验证爆散/冲击波的效果
+  (window as unknown as { __fx: unknown }).__fx = renderer.fx;
   (window as unknown as { __pixiApp: unknown }).__pixiApp = app;
   (window as unknown as { __frame: unknown }).__frame = frame;
 }

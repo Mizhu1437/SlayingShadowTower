@@ -61,6 +61,7 @@ for _act in range(1, 5):
 
 # 战斗像素绘（自机 + 7 种敌人）
 SPEC["pixel/pixel_player.png"] = (48, 48, True)
+SPEC["pixel/pixel_fairy.png"] = (48, 48, True)
 
 # 标题背景
 SPEC["ui/title_bg.png"] = (1920, 1080, False)

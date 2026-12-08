@@ -7,6 +7,7 @@
 
 import { Application, Assets, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { StageBackdrop } from './stageBackdrop';
+import { Effects } from './effects';
 import type { World } from '../core/world';
 import { FIELD_W, FIELD_H } from '../core/world';
 import { PlayerShots } from '../core/shot/playerShots';
@@ -64,6 +65,19 @@ export class GameRenderer {
   private readonly FIREBIRD_CAP = 32;
 
   private enemyGfx: Graphics[] = [];
+  /** 敌人底部柔光 */
+  private enemyGlow: Graphics[] = [];
+  /** 敌人贴图 */
+  private enemySprite: Sprite[] = [];
+  /** 已经炸过的敌人，避免一帧内重复触发爆散 */
+  private enemyBurstDone = new Set<unknown>();
+  /** 妖精贴图（加载失败时为 null，敌人回退到几何圆） */
+  private fairyTexture: Texture | null = null;
+
+  /** 特效层 */
+  private readonly effects = new Effects();
+  /** 渲染用时钟（秒），只服务于纯表现动画 */
+  private clock = 0;
   private readonly bulletGfx: Graphics[] = [];
 
   private playerGfx!: Graphics;
@@ -129,6 +143,16 @@ export class GameRenderer {
     for (const layer of [this.shotLayer, this.enemyLayer, this.bulletLayer, this.playerLayer]) {
       layer.mask = fieldMask;
     }
+
+    /*
+     * 特效层压在实体之上、HUD 之下。
+     *
+     * 粒子必须盖住敌人和弹幕 —— 击破爆散如果被敌人自己挡住，
+     * 就失去"这里刚炸开"的意义。
+     * 闪屏也在这个层里，跟着一起被战场矩形裁剪。
+     */
+    this.root.addChild(this.effects.root);
+    this.effects.root.mask = fieldMask;
 
     this.buildShotPool();
     this.buildCoinPool();
@@ -374,6 +398,24 @@ export class GameRenderer {
    * 关键：纹理必须设成 **nearest** 采样。
    * 像素画用线性采样会糊成一团，那是贴图看起来"脏"的最常见原因。
    */
+  /**
+   * 加载妖精贴图。
+   *
+   * 失败不抛错：敌人会回退成几何圆，游戏照常可玩。
+   * 一个纯美术资源不该让整个对局起不来。
+   */
+  async loadFairySprite(): Promise<void> {
+    const base = import.meta.env.BASE_URL ?? '/';
+    const url = `${base}art/pixel/pixel_fairy.png`.replace('//', '/');
+    try {
+      const tex = await Assets.load<Texture>(url);
+      tex.source.scaleMode = 'nearest';
+      this.fairyTexture = tex;
+    } catch (err) {
+      console.warn('[enemy] 妖精贴图加载失败，回退几何图形', err);
+    }
+  }
+
   async loadPlayerSprite(): Promise<void> {
     if (!this.playerSprite) return;
 
@@ -461,14 +503,28 @@ export class GameRenderer {
     this.backdrop?.update(dt);
   }
 
-  render(world: World): void {
+  render(world: World, dt = 1 / 60): void {
+    /*
+     * 表现层时钟。
+     *
+     * 和逻辑时钟分开：敌人浮动、光晕脉动这些只服务观感，
+     * 用真实 dt 推进即可，不该被固定步长的累加影响。
+     */
+    this.clock += dt;
+
     this.renderPlayer(world);
     this.renderShots(world);
     this.renderCoinDrops(world);
     this.renderEnemies(world);
     this.renderBullets(world);
     this.renderBombFlash(world);
+    this.effects.update(dt);
     this.renderHud(world);
+  }
+
+  /** 供外部触发特效（命中、击杀等由 main 侧侦测后调用） */
+  get fx(): Effects {
+    return this.effects;
   }
 
   /** 炸弹释放时的全屏白闪 */
@@ -618,88 +674,141 @@ export class GameRenderer {
     }
   }
 
+  /**
+   * 敌人渲染。
+   *
+   * 从"几何圆 + 椭圆翅膀"换成真正的像素妖精贴图。
+   *
+   * 为什么：原来的圆在深色背景上像一块会动的污渍，
+   * 无论怎么调色都摆脱不了"占位符"感 —— 这是画面里最重的 AI 味来源。
+   * 换成贴图后，妖精有脸、有裙摆、有半透明翅膀，一眼能认出是活物。
+   *
+   * 每只敌人由三部分组成：
+   *   glow   底部柔光（衬托，避免贴图直接贴在背景上）
+   *   body   主贴图（随体型缩放 + 轻微上下浮动）
+   *   hpBar  血条（受伤后才出现）
+   */
   private renderEnemies(world: World): void {
     const enemies = world.enemies;
 
-    // 池子按需增长
     while (this.enemyGfx.length < enemies.length) {
-      const g = new Graphics()
-        .circle(0, 0, 1)
-        .fill(COLORS.enemy);
+      const g = new Graphics();
       g.visible = false;
       this.enemyGfx.push(g);
       this.enemyLayer.addChild(g);
+
+      const glow = new Graphics().circle(0, 0, 1).fill({ color: 0xffffff, alpha: 0.1 });
+      glow.visible = false;
+      this.enemyGlow.push(glow);
+      this.enemyLayer.addChild(glow);
+
+      const spr = new Sprite();
+      spr.anchor.set(0.5, 0.5);
+      spr.visible = false;
+      this.enemySprite.push(spr);
+      this.enemyLayer.addChild(spr);
     }
+
+    const t = this.clock;
 
     for (let i = 0; i < this.enemyGfx.length; i++) {
       const g = this.enemyGfx[i]!;
+      const glow = this.enemyGlow[i]!;
+      const spr = this.enemySprite[i]!;
       const e = enemies[i];
+
       if (!e) {
         g.visible = false;
+        glow.visible = false;
+        spr.visible = false;
         continue;
       }
 
-      g.visible = true;
-      g.position.set(e.x, e.y);
-
-      // 用半径重建外观（敌人类型少，重建代价可接受）
       const r = e.radius;
 
-      /*
-       * 按体型分档取色。
-       *
-       * 纯色圆在深色背景上像一块污渍，看不出是"会动的活物"。
-       * 这里改成一只抽象的小妖精：发光 + 翅膀 + 眼睛。
-       * 体型分档是为了让玩家一眼分清杂兵与 BOSS ——
-       * 这是弹幕游戏里最要紧的信息之一。
-       */
+      // 体型分档：杂兵 / 精英 / 道中 / 关底
       const tier = r <= 14 ? 0 : r <= 23 ? 1 : r <= 31 ? 2 : 3;
       const PALETTE = [
-        { body: 0x9b6bd6, glow: 0xb98cf0, wing: 0xd9c4ff }, // 杂兵：紫
-        { body: 0x8f5ad0, glow: 0xb47ce8, wing: 0xd0b0ff }, // 精英：深紫
-        { body: 0xc08a3a, glow: 0xffcf6b, wing: 0xffe6a8 }, // 道中：金
-        { body: 0xd84a4a, glow: 0xff8a6b, wing: 0xffc4a8 }, // 关底：赤
+        { glow: 0xb98cf0, tint: 0xffffff },  // 杂兵：本色
+        { glow: 0xb47ce8, tint: 0xe8dcff },  // 精英：淡紫
+        { glow: 0xffcf6b, tint: 0xffe6b8 },  // 道中：金
+        { glow: 0xff8a6b, tint: 0xffc9b8 },  // 关底：赤
       ][tier]!;
 
-      g.clear();
-      if (e.dead) {
-        // 消散：放大 + 变淡
-        const t = e.fadeOut / 0.25;
-        g.circle(0, 0, r * (1 + (1 - t) * 0.8))
-          .fill({ color: PALETTE.glow, alpha: t * 0.6 });
-      } else if (e.hitFlash > 0) {
-        g.circle(0, 0, r).fill(COLORS.enemyFlash);
-        g.circle(0, 0, r * 1.2).fill({ color: 0xffffff, alpha: 0.25 });
-      } else {
-        // 外发光
-        g.circle(0, 0, r * 1.28).fill({ color: PALETTE.glow, alpha: 0.13 });
+      // 击破瞬间向外炸一下
+      if (e.dead && !this.enemyBurstDone.has(e)) {
+        this.enemyBurstDone.add(e);
+        this.effects.burst(e.x, e.y, PALETTE.glow, r);
+      }
 
-        // 左右翅膀：两个压扁的椭圆，半透明。
-        // 翼展控制在体型的 1.9 倍以内，否则大怪的翅膀会盖住整个场地。
-        const wingW = r * 0.78;
-        const wingH = r * 0.5;
-        g.ellipse(-r * 0.92, -r * 0.12, wingW, wingH)
-          .fill({ color: PALETTE.wing, alpha: 0.32 });
-        g.ellipse(r * 0.92, -r * 0.12, wingW, wingH)
-          .fill({ color: PALETTE.wing, alpha: 0.32 });
+      // ---------- 底部柔光 ----------
+      glow.visible = true;
+      glow.position.set(e.x, e.y);
+      glow.clear();
+      const pulse = 1 + Math.sin(t * 3.1 + i * 1.7) * 0.06;
+      /*
+       * 柔光只做"压在贴图后面的底光"，不能比贴图还显眼。
+       *
+       * 原来两层圆半径 1.55r 和 1.15r，叠出来是一个灰白色的光盘，
+       * 像给妖精套了个圈 —— 反而抢过了本体。
+       * 现在收到 1.05r，透明度也压到 0.1 上下，只在边缘留一点晕。
+       */
+      glow.circle(0, 0, r * 1.05 * pulse).fill({ color: PALETTE.glow, alpha: 0.11 });
 
-        // 本体
-        g.circle(0, 0, r).fill(PALETTE.body);
+      // ---------- 本体贴图 ----------
+      /*
+       * 贴图必须在加载完成后才赋给 Sprite。
+       *
+       * 池子是在构造函数里建的，那时纹理还没加载完，
+       * 如果只在建池时 new Sprite(texture)，拿到的永远是空纹理 ——
+       * 表现就是敌人只剩一圈柔光，中间是透明的。
+       * 所以每次渲染时检查一次引用是否一致。
+       */
+      if (this.fairyTexture && spr.texture !== this.fairyTexture) {
+        spr.texture = this.fairyTexture;
+      }
 
-        // 内圈提亮，做出球面感
-        g.circle(0, -r * 0.12, r * 0.62).fill({ color: PALETTE.glow, alpha: 0.55 });
+      spr.visible = true;
+      // 上下浮动：只靠位移的敌人在画面上仍然"死"，
+      // 加一点正弦起伏就有生命感，成本几乎为零
+      const bob = Math.sin(t * 2.4 + i * 2.1) * r * 0.05;
+      spr.position.set(e.x, e.y + bob);
+      spr.alpha = 1;
+      spr.tint = e.hitFlash > 0 ? 0xffffff : PALETTE.tint;
 
-        // 眼睛：一个干净的白点，让圆有"朝向"
-        g.circle(0, -r * 0.18, Math.max(1.1, r * 0.16))
-          .fill({ color: 0xffffff, alpha: 0.92 });
+      if (this.fairyTexture) {
+        // 贴图是 48px 见方的，按敌人半径映射。
+        // 2.3 倍：视觉略大于碰撞半径（对玩家更宽容），但不会占满屏幕
+        const target = r * 2.3;
+        const k = target / 48;
+        spr.scale.set(k);
 
-        // 血条
-        if (e.maxHp > 1 && e.hp < e.maxHp) {
-          const w = r * 2;
-          const ratio = e.hp / e.maxHp;
-          g.rect(-r, -r - 6, w, 2.4).fill({ color: 0x1a2135, alpha: 0.9 });
-          g.rect(-r, -r - 6, w * ratio, 2.4).fill(0xffd166);
+        if (e.dead) {
+          // 消散：放大 + 淡出
+          const ft = Math.max(0, e.fadeOut / 0.25);
+          spr.alpha = ft;
+          spr.scale.set(k * (1 + (1 - ft) * 0.5));
         }
+      } else {
+        // 贴图没加载成功的兜底：至少还是个小圆，不会凭空消失
+        spr.visible = false;
+        g.visible = true;
+        g.position.set(e.x, e.y);
+        g.clear().circle(0, 0, r).fill(PALETTE.glow);
+        if (e.dead) g.visible = false;
+      }
+
+      // ---------- 血条 ----------
+      g.clear();
+      g.position.set(e.x, e.y);
+      if (!e.dead && e.maxHp > 1 && e.hp < e.maxHp) {
+        g.visible = true;
+        const w = r * 2;
+        const ratio = e.hp / e.maxHp;
+        g.rect(-r, -r - 8, w, 2.4).fill({ color: 0x1a2135, alpha: 0.9 });
+        g.rect(-r, -r - 8, w * ratio, 2.4).fill(0xffd166);
+      } else if (this.fairyTexture) {
+        g.visible = false;
       }
     }
   }
