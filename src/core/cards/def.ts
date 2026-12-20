@@ -1,7 +1,7 @@
 /**
  * 卡牌数据定义。
  *
- * 硬约束：所有卡牌都是 JSON 数据，不是代码分支。
+ * 卡牌用 TypeScript 定义，结算由通用效果解释器驱动。
  * 这张卡做什么，由 effects 数组里的原子操作描述，
  * 而不是在引擎里写 `if (card.id === 'xxx')`。
  */
@@ -53,7 +53,7 @@ export type EffectOp =
   | { op: 'invuln'; seconds: number }
   | { op: 'bullet_slow'; seconds: number; factor: number }
   /** 对场上敌人附加状态（虚弱 / 燃烧） */
-  | { op: 'apply_status'; status: 'weak' | 'burn'; seconds: number }
+  | { op: 'apply_status'; target?: 'hit'; status: 'weak' | 'burn'; seconds: number }
   | { op: 'if_low_life'; threshold: number; then: EffectOp[]; else?: EffectOp[] };
 
 /** 卡牌定义 */

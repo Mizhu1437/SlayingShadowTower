@@ -1,5 +1,7 @@
 # 场景与 UI 素材（ART · 背景与界面）
 
+> 2026-12-20更新　现有画面使用居中的远景、滚动近景与遮罩。新增[统一界面样式](../src/ui/theme.css)，使用游戏已有背景和纹样。新版截图使用review-前缀，旧图保留。
+
 > 状态：**四幕背景 + 全套关卡 UI 已完成**（2026-11-10）
 > 相关：[ART.md](ART.md) 卡面插画 · [DESIGN.md](DESIGN.md) 四幕结构 · [WORLD.md](WORLD.md) 世界观
 
@@ -141,10 +143,23 @@ layers.forEach((sprite, i) => {
 
 ## 七、还没做的
 
+> 2026-12-11 核对：原先这一节有 6 行，其中 4 行已经完成或部分完成，只有 2 行仍然成立。
+
+**仍然没做：**
+
 | 项 | 说明 |
 | :--- | :--- |
-| BOSS 立绘 | 渡里贝子、真/伪千亦仍无立绘（需要生图能力） |
-| 自机立绘 | 占位符 `自机` 尚未定人 |
-| 标题画面 | 可直接用第四幕远景 + 中景合成，尚未做 |
-| 敌人贴图 | 目前是几何圆形占位 |
-| 商店 / 牌堆界面的素材 | 仍是纯 CSS，可用 `frame_panel` 升级 |
+| BOSS 立绘 | 第二、四幕关底没有独立立绘。`BOSS_SIDES`（`src/main.ts:329-332`）只配了第一幕天弓千亦与第三幕渡里贝子，另两幕右侧留空（`.empty`） |
+| 商店 / 牌堆界面的素材 | 仍是纯 CSS。`frame_panel.png` 已生成但代码没有引用（只在 `tools/uiart.py` 里产出） |
+
+**已完成（原表里写的「还没做」已过时）：**
+
+| 项 | 现状 |
+| :--- | :--- |
+| 自机立绘 | ✅ 已定：藤原妹红。`public/art/chara/chara_mokou.png`，标题画面的 `pixel_player.png` 由 `tools/build_player_sprite.py` 生成 |
+| 标题画面 | ✅ 已做：`public/art/ui/title_bg.png`，由 `tools/process_generated_art.py` 的 `process_title()` 裁成 1920×1080 |
+| 敌人贴图 | ✅ 已做：不再是几何圆形。`tools/build_fairy_sprite.py` 把生图的品红底抠成 48×48 透明底像素妖精（`public/art/pixel/pixel_fairy.png`），渲染层用 Sprite + 按半径分四档 tint |
+| 中景层 | ⚠️ **已从代码里移除**（不是「还没做」）。`src/render/stageBackdrop.ts` 只加载 far / near / overlay 三层；原因是那是一排松林剪影，滚动时反复经过很突兀，且与「悬浮在空中的塔」冲突。`act*_mid.png` 仍留在 `public/art/stages/` 但运行时**不加载** |
+
+> ⚠️ 本文档第一节仍写着「每幕产出 3 张 tile（远景 / 中景 / 近景）」，与上面的实现不一致。
+> 实际是 **far + near + overlay 三层**，mid 层已停用。改代码前以 `stageBackdrop.ts` 为准。

@@ -98,21 +98,21 @@ export const ACT_STRUCTURE_1_TO_3: Omit<ActStructure, 'actId'> = {
     { kind: 'normal', countMin: 2, countMax: 4, duration: 30 },
     { kind: 'normal', countMin: 2, countMax: 4, duration: 30 },
     { kind: 'elite', countMin: 1, countMax: 2, duration: 30 },
-    { kind: 'midboss', countMin: 1, countMax: 1, duration: 30 },
+    { kind: 'midboss', countMin: 1, countMax: 1, duration: 30, allow: ['midboss_placeholder'] },
     { kind: 'normal', countMin: 2, countMax: 3, duration: 30 },
     { kind: 'normal', countMin: 3, countMax: 4, duration: 30 },
     { kind: 'elite', countMin: 1, countMax: 2, duration: 30 },
     { kind: 'elite', countMin: 1, countMax: 2, duration: 30 },
     { kind: 'elite', countMin: 1, countMax: 2, duration: 30 },
-    { kind: 'boss', countMin: 1, countMax: 1, duration: 30 },
+    { kind: 'boss', countMin: 1, countMax: 1, duration: 30, allow: ['boss_placeholder'] },
   ],
 };
 
 export const ACT_STRUCTURE_4: Omit<ActStructure, 'actId'> = {
   slots: [
     { kind: 'elite', countMin: 1, countMax: 2, duration: 30 },
-    { kind: 'midboss', countMin: 1, countMax: 1, duration: 30 },
-    { kind: 'boss', countMin: 1, countMax: 1, duration: 30 },
+    { kind: 'midboss', countMin: 1, countMax: 1, duration: 30, allow: ['midboss_placeholder'] },
+    { kind: 'boss', countMin: 1, countMax: 1, duration: 30, allow: ['boss_placeholder'] },
   ],
 };
 

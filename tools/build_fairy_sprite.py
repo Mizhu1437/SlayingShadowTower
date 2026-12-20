@@ -11,7 +11,7 @@ from PIL import Image
 from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "vibe_images" / "enemy_fairy_1796696725513_0570e5d9.png"
+SRC = ROOT / "vibe_images" / "fairy-enemy-sprite-v2_1797317134494_1992db7d.png"
 OUT = ROOT / "public" / "art" / "pixel" / "pixel_fairy.png"
 
 # 品红背景的特征：R 和 B 都很高，G 很低

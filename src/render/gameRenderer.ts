@@ -70,7 +70,7 @@ export class GameRenderer {
   /** 敌人贴图 */
   private enemySprite: Sprite[] = [];
   /** 已经炸过的敌人，避免一帧内重复触发爆散 */
-  private enemyBurstDone = new Set<unknown>();
+  private enemyBurstDone = new WeakSet<object>();
   /** 妖精贴图（加载失败时为 null，敌人回退到几何圆） */
   private fairyTexture: Texture | null = null;
 
@@ -80,7 +80,8 @@ export class GameRenderer {
   private clock = 0;
   private readonly bulletGfx: Graphics[] = [];
 
-  private playerGfx!: Graphics;
+  private playerGfx!: Container;
+  private playerHalo!: Graphics;
   /** 自机像素贴图（加载成功后替换掉几何本体） */
   private playerSprite: Sprite | null = null;
   /** 几何兜底本体，贴图就位后隐藏 */
@@ -271,7 +272,7 @@ export class GameRenderer {
        * 而不是贴在上面的一块色斑。
        */
       g.ellipse(0, 0, 3.0, 4.6).fill({ color: COLORS.enemyBullet, alpha: 0.22 });
-      g.ellipse(0, 0, 2.2, 3.6).fill(COLORS.enemyBullet);
+      g.ellipse(0, 0, 2.2, 3.6).fill(0xe9f7ff);
       g.ellipse(0, 0, 0.9, 1.9).fill({ color: 0xffffff, alpha: 0.92 });
 
       g.visible = false;
@@ -284,7 +285,9 @@ export class GameRenderer {
     // 外圈光晕
     // 外圈柔光。半径要大于自机贴图（34px 见方，即半径 17），
     // 否则会被贴图完全盖住，起不到"自机在发光"的作用。
-    const halo = new Graphics().circle(0, 0, 20).fill({ color: COLORS.player, alpha: 0.22 });
+    const halo = new Graphics();
+    for (let r = 20; r >= 8; r -= 3) halo.circle(0, 0, r).fill({ color: 0xffffff, alpha: 0.045 });
+    this.playerHalo = halo;
     // 本体（实心圆，不带白色核心）
     //
     // 为什么去掉白核心：自机本体原来中心有个半径 2 的白点，
@@ -310,8 +313,8 @@ export class GameRenderer {
     spr.visible = false;
     this.playerSprite = spr;
 
-    this.playerGfx = new Container() as unknown as Graphics;
-    const pc = this.playerGfx as unknown as Container;
+    this.playerGfx = new Container();
+    const pc = this.playerGfx;
     pc.addChild(halo, body, spr);
 
     // 判定点（低速时显示）
@@ -512,29 +515,36 @@ export class GameRenderer {
      */
     this.clock += dt;
 
-    this.renderPlayer(world);
+    this.renderPlayer(world, dt);
     this.renderShots(world);
     this.renderCoinDrops(world);
     this.renderEnemies(world);
     this.renderBullets(world);
-    this.renderBombFlash(world);
+    this.renderBombFlash(world, dt);
     this.effects.update(dt);
     this.renderHud(world);
   }
 
   /** 供外部触发特效（命中、击杀等由 main 侧侦测后调用） */
+  resetEffects(): void {
+    this.effects.reset();
+    this.bombFlashAlpha = 0;
+    this.bombFlash.visible = false;
+    this.clock = 0;
+  }
+
   get fx(): Effects {
     return this.effects;
   }
 
   /** 炸弹释放时的全屏白闪 */
-  private renderBombFlash(world: World): void {
-    if (world.bombFlashThisStep) {
-      this.bombFlashAlpha = 0.85;
+  private renderBombFlash(world: World, dt: number): void {
+    if (dt && world.bombFlashThisStep) {
+      this.bombFlashAlpha = 0.18;
       this.bombFlash.visible = true;
     }
     if (this.bombFlashAlpha > 0) {
-      this.bombFlashAlpha = Math.max(0, this.bombFlashAlpha - 0.09);
+      this.bombFlashAlpha = Math.max(0, this.bombFlashAlpha - dt * 1.5);
       this.bombFlash.alpha = this.bombFlashAlpha;
       if (this.bombFlashAlpha === 0) this.bombFlash.visible = false;
     }
@@ -551,11 +561,17 @@ export class GameRenderer {
     }
   }
 
-  private renderPlayer(world: World): void {
+  private renderPlayer(world: World, dt: number): void {
     const p = world.player;
-    const pc = this.playerGfx as unknown as Container;
+    const pc = this.playerGfx;
     pc.position.set(p.x, p.y);
+    this.playerHalo.tint = world.character.accent;
     this.hitboxGfx.position.set(p.x, p.y);
+    this.hitboxGfx.scale.set(p.cfg.hitRadius / 2.6);
+    if (this.playerSprite) {
+      const tilt = world.input.dx * (p.focusing ? 0.055 : 0.16);
+      this.playerSprite.rotation += (tilt - this.playerSprite.rotation) * (1 - Math.exp(-12 * dt));
+    }
     this.playerInvulnRing.position.set(p.x, p.y);
     this.deathbombRing.position.set(p.x, p.y);
 
@@ -595,7 +611,7 @@ export class GameRenderer {
     const drops = world.coinDrops;
     const n = Math.min(drops.length, this.coinGfx.length);
 
-    const t = performance.now() / 260;
+    const t = this.clock / 0.26;
     for (let i = 0; i < n; i++) {
       const d = drops[i]!;
       const g = this.coinGfx[i]!;
@@ -642,9 +658,9 @@ export class GameRenderer {
         c.position.set(x, y);
         // 火鸟朝飞行方向（默认向上），带一点呼吸式脉动
         c.rotation = Math.atan2(f.vy[i]!, f.vx[i]!) + Math.PI / 2;
-        const pulse = 1 + 0.09 * Math.sin(performance.now() / 70 + i);
+        const pulse = 1 + 0.09 * Math.sin(this.clock / 0.07 + i);
         c.scale.set(pulse);
-        c.alpha = 0.92 + 0.08 * Math.sin(performance.now() / 45 + i * 2);
+        c.alpha = 0.92 + 0.08 * Math.sin(this.clock / 0.045 + i * 2);
       } else if (kind === PlayerShots.KIND_TALISMAN) {
         const g = this.shotTalismanGfx[nTalisman++];
         if (!g) continue;
@@ -754,6 +770,21 @@ export class GameRenderer {
        * 现在收到 1.05r，透明度也压到 0.1 上下，只在边缘留一点晕。
        */
       glow.circle(0, 0, r * 1.05 * pulse).fill({ color: PALETTE.glow, alpha: 0.11 });
+      if (tier >= 1 && !e.dead) {
+        const ring = r * (tier === 1 ? 1.18 : 1.29);
+        const color = e.status.isBurning ? 0xff9360 : PALETTE.glow;
+        glow.circle(0, 0, ring).stroke({ width: 0.8, color, alpha: 0.62 });
+        const petals = tier === 1 ? 4 : 8;
+        for (let j = 0; j < petals; j++) {
+          const a = t * (0.43 + e.currentPhase * 0.12) + j * Math.PI * 2 / petals;
+          const x = Math.cos(a), y = Math.sin(a);
+          glow.moveTo(x * (ring + tier * 2), y * (ring + tier * 2))
+            .lineTo(x * ring - y * 2, y * ring + x * 2)
+            .lineTo(x * (ring - 3), y * (ring - 3))
+            .lineTo(x * ring + y * 2, y * ring - x * 2)
+            .closePath().fill({ color, alpha: 0.86 });
+        }
+      }
 
       // ---------- 本体贴图 ----------
       /*
@@ -799,7 +830,7 @@ export class GameRenderer {
       }
 
       // ---------- 血条 ----------
-      g.clear();
+      if (this.fairyTexture) g.clear();
       g.position.set(e.x, e.y);
       if (!e.dead && e.maxHp > 1 && e.hp < e.maxHp) {
         g.visible = true;
@@ -824,6 +855,9 @@ export class GameRenderer {
       if (!g) break;
       g.visible = true;
       g.position.set(f.x[i]!, f.y[i]!);
+      g.rotation = Math.atan2(f.vy[i]!, f.vx[i]!) - Math.PI / 2;
+      g.scale.set(f.radius[i]! / 3.8);
+      g.tint = f.radius[i]! >= 6 ? 0xffabdd : f.radius[i]! >= 5 ? 0xffda95 : 0x87dbff;
     }
 
     for (let i = n; i < this.bulletGfx.length; i++) {

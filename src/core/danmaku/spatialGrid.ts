@@ -20,6 +20,7 @@ export class SpatialGrid {
    * 用「计数排序 + 扁平数组」而不是 `number[][]`：
    * 后者每帧要清空几千个数组，GC 压力和内存碎片都不可接受。
    */
+  private readonly cursor: Uint32Array;
   private readonly cellCount: Uint32Array;
   private readonly cellStart: Uint32Array;
   private readonly items: Int32Array;
@@ -38,6 +39,7 @@ export class SpatialGrid {
     this.rows = Math.ceil(height / this.cellSize);
 
     const n = this.cols * this.rows;
+    this.cursor = new Uint32Array(n);
     this.cellCount = new Uint32Array(n);
     this.cellStart = new Uint32Array(n + 1);
     this.items = new Int32Array(capacity);
@@ -69,6 +71,7 @@ export class SpatialGrid {
    * 复杂度 O(n + cellTotal)，n 是子弹数。
    */
   rebuild(xs: Float32Array, ys: Float32Array, alive: Uint8Array, count: number): void {
+    if (count > this.itemCell.length) throw new RangeError('网格容量小于扫描范围');
     this.cellCount.fill(0);
 
     // 第 1 趟：统计每格数量，顺便记录每颗子弹的格子
@@ -89,7 +92,8 @@ export class SpatialGrid {
     this.cellStart[this.cellTotal] = acc;
 
     // 第 2 趟：填充
-    const cursor = new Uint32Array(this.cellTotal);
+    const cursor = this.cursor;
+    cursor.fill(0);
     for (let k = 0; k < count; k++) {
       if (alive[k] !== 1) continue;
       const c = this.itemCell[k]!;
@@ -119,6 +123,7 @@ export class SpatialGrid {
         const start = this.cellStart[c]!;
         const end = this.cellStart[c + 1]!;
         for (let k = start; k < end; k++) {
+          if (n === out.length) throw new RangeError('邻域缓冲区不足');
           out[n++] = this.items[k]!;
         }
       }

@@ -26,10 +26,10 @@ OUT = ROOT / "public" / "art" / "stages"
 
 # 源图 → 输出名
 JOBS = {
-    "act1_far": "act1_far_1796181492930_f76825f3.png",
-    "act2_far": "act2_far_1796181556627_cc0b5090.png",
-    "act3_far": "act3_far_1796181575256_760fa589.png",
-    "act4_far": "act4_far_1796181595036_20e85255.png",
+    "act1_far": "lowpoly_pagoda_night_bg_final_1797316160600_8a0d7cc5.png",
+    "act2_far": "tower_interior_bg_v7_1797316371006_567975f4.png",
+    "act3_far": "tower_deep_layer_bg_v2_1797316440779_799823d5.png",
+    "act4_far": "tower_dawn_lowpoly_bg_v4_1797316573040_08cbf69c.png",
 }
 
 W, H = 384, 768

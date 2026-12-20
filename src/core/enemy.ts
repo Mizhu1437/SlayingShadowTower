@@ -206,17 +206,12 @@ export class Enemy {
     // 到位后才开火。阶段切换的停火窗口内不开火，
     // 给玩家喘息与重新定位的时间。
     if (this.emitter && bullets && dist <= 2 && this.phasePause <= 0) {
-      this.fireCooldown -= dt;
-      if (this.fireCooldown <= 0) {
-        this.fireCooldown += this.fireInterval;
-
-        // 虚弱：发射的弹幕量减少 25%
-        if (this.status.isWeak) {
-          this.emitter.burst(this.x, this.y, bullets, WEAK_FIRE_FACTOR);
-        } else {
-          this.emitter.burst(this.x, this.y, bullets);
-        }
+      if (this.fireCooldown > 0) {
+        this.fireCooldown -= dt;
+        if (this.fireCooldown > 0) return;
       }
+      this.emitter.step(dt, this.x, this.y, bullets, this.fireInterval,
+        this.status.isWeak ? WEAK_FIRE_FACTOR : 1);
     }
   }
 

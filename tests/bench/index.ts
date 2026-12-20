@@ -84,6 +84,8 @@ function timeIt(body: () => void): number {
 // ─────────────────────────────────────────────
 function makeSoA(n: number, rng: Rng): BulletField {
   const f = new BulletField(4096);
+  // 两种布局均通过 wrap 回绕坐标，禁用场外回收，确保长时间测量样本不减少。
+  f.cullBounds = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
   for (let i = 0; i < n; i++) {
     const a = rng.next() * Math.PI * 2;
     const sp = 60 + rng.next() * 180;
@@ -166,11 +168,11 @@ function makeCollData(enemyCount: number, playerCount: number, rng: Rng): CollDa
   return {
     ex, ey, ealive, px, py, palive, enemyCount, playerCount,
     grid: new SpatialGrid(W, H, 32, 4096),
-    out: new Int32Array(1024),
+    out: new Int32Array(4096),
   };
 }
 
-function runGrid(d: CollData): void {
+function runGrid(d: CollData): number {
   const { ex, ey, ealive, px, py, palive, enemyCount, playerCount, grid, out } = d;
   grid.rebuild(ex, ey, ealive, enemyCount);
   let hits = 0;
@@ -185,13 +187,13 @@ function runGrid(d: CollData): void {
       if (dx * dx + dy * dy <= R2) hits++;
     }
   }
-  if (hits < 0) throw new Error('unreachable');
+  return hits;
 }
 
-function runNaive(d: CollData): void {
+function runNaive(d: CollData): number {
   const { ex, ey, ealive, px, py, palive, enemyCount, playerCount } = d;
   const hits = naiveGrazeCheck(px, py, palive, playerCount, ex, ey, ealive, enemyCount, RADIUS);
-  if (hits < 0) throw new Error('unreachable');
+  return hits;
 }
 
 // ─────────────────────────────────────────────
@@ -203,8 +205,8 @@ const objData = new Map<number, BulletFieldNaive>();
 const collData = new Map<number, CollData>();
 
 for (const n of SIZES) {
-  soaData.set(n, makeSoA(n, seedRng));
-  objData.set(n, makeObj(n, seedRng));
+  soaData.set(n, makeSoA(n, new Rng(n)));
+  objData.set(n, makeObj(n, new Rng(n)));
   collData.set(n, makeCollData(n, 240, seedRng));
 }
 
@@ -235,6 +237,13 @@ for (const n of SIZES) {
   tasks.push({ key: `naive:${n}`, run: () => runNaive(collData.get(n)!) });
 }
 
+const single = { ...collData.get(2000)!, playerCount: 1 };
+for (const data of [...collData.values(), single]) {
+  if (runGrid(data) !== runNaive(data)) throw new Error('邻域查询与直接遍历结果不一致');
+}
+tasks.push({ key: 'single:grid', run: () => runGrid(single) });
+tasks.push({ key: 'single:scan', run: () => runNaive(single) });
+
 // 预热：让 JIT 充分优化，丢弃结果
 for (const t of tasks) {
   for (let i = 0; i < 200; i++) t.run();
@@ -246,7 +255,7 @@ for (const t of tasks) results.set(t.key, []);
 for (let round = 0; round < ROUNDS; round++) {
   const order = [...tasks];
   for (let i = order.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = seedRng.int(i + 1);
     [order[i], order[j]] = [order[j]!, order[i]!];
   }
   for (const t of order) {
@@ -342,13 +351,15 @@ const soa2k = med('soa:2000');
 const obj2k = med('obj:2000');
 const grid2k = med('grid:2000');
 const naive2k = med('naive:2000');
-const total = soa2k + grid2k;
-
-console.log(`  逐帧积分：SoA ${f3(soa2k)}ms  vs  对象 ${f3(obj2k)}ms  → ${soa2k < obj2k ? 'SoA 更快' : '对象数组更快'} ${(Math.max(soa2k, obj2k) / Math.min(soa2k, obj2k)).toFixed(2)}x`);
-console.log(`  消弹碰撞：哈希 ${f3(grid2k)}ms  vs  暴力 ${f3(naive2k)}ms  → 哈希快 ${(naive2k / grid2k).toFixed(1)}x`);
-console.log('');
-console.log(`  合计逻辑耗时 ${total.toFixed(3)}ms / ${BUDGET}ms = ${((total / BUDGET) * 100).toFixed(2)}% 预算`);
-console.log(`  → ${total < BUDGET ? '✓ 逻辑层余量充足，瓶颈将在渲染侧' : '✗ 逻辑层超预算，需要优化'}`);
+for (const n of SIZES) {
+  if (soaData.get(n)!.aliveCount !== n || objData.get(n)!.aliveCount !== n) {
+    throw new Error('积分实验样本数量发生变化');
+  }
+}
+console.log(`  积分与回绕：SoA ${f3(soa2k)}ms，对象 ${f3(obj2k)}ms`);
+console.log(`  240次查询：网格 ${f3(grid2k)}ms，遍历 ${f3(naive2k)}ms`);
+console.log(`  单次查询：网格 ${med('single:grid').toFixed(5)}ms，遍历 ${med('single:scan').toFixed(5)}ms`);
+console.log('  网格计时含重建。两组都统计全部命中，实战遇到首次碰撞即可停止。');
 
 const allMono = soaMono.ok && objMono.ok && gridMono.ok && naiveMono.ok;
 console.log('');

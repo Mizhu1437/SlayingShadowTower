@@ -44,7 +44,7 @@ export class Input {
       case 'Shift':
         this.keys.focus = true; break;
       default:
-        this.pressed.add(e.key.toLowerCase());
+        if (!e.repeat) this.pressed.add(e.key.toLowerCase());
     }
   };
 

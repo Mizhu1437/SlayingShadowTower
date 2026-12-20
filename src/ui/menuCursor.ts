@@ -48,7 +48,11 @@ export class MenuCursor {
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     // 浏览器要求音频上下文由用户手势启动，第一次按键就是最好的时机
     sfx.unlock();
-    if (!this.active) return;
+    if (!this.active || e.target instanceof HTMLInputElement) return;
+    if (e.repeat && ['z', 'x', 'enter', 'escape'].includes(e.key.toLowerCase())) {
+      e.stopImmediatePropagation();
+      return;
+    }
 
     const k = e.key;
     let handled = true;
@@ -107,7 +111,7 @@ export class MenuCursor {
     if (handled) {
       e.preventDefault();
       // 阻止冒泡，避免同一次按键又被战斗输入层处理一遍
-      e.stopPropagation();
+      e.stopImmediatePropagation();
     }
   };
 

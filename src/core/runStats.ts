@@ -19,6 +19,8 @@ export type RunOutcome = 'cleared' | 'gaveup';
 export interface RunStats {
   /** 结局：真的打完了，还是放弃 */
   outcome: RunOutcome;
+  characterName?: string;
+  seed?: number;
 
   /** 难度 */
   difficulty: DifficultyDef;

@@ -75,9 +75,10 @@ export class DeckOverlay {
     // 同名卡合并
     const grouped = new Map<string, { card: CardDef; n: number }>();
     for (const c of cards) {
-      const cur = grouped.get(c.id);
+      const key = c.id.replace(/_\d+$/, '');
+      const cur = grouped.get(key);
       if (cur) cur.n++;
-      else grouped.set(c.id, { card: c, n: 1 });
+      else grouped.set(key, { card: c, n: 1 });
     }
 
     const actives = [...grouped.values()].filter((g) => g.card.type === 'active');
@@ -89,7 +90,7 @@ export class DeckOverlay {
       : 0;
 
     this.statsEl.innerHTML = `
-      <span>主动牌 <b>${totalActive}</b> 张 / ${grouped.size} 种</span>
+      <span>主动牌 <b>${totalActive}</b> 张 / ${actives.length} 种</span>
       <span>平均费用 <b>${avgCost.toFixed(1)}</b></span>
       <span>被动槽 <b>${passiveCount}/${passiveSlots}</b></span>
     `;

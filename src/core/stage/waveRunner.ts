@@ -102,6 +102,7 @@ export class WaveRunner {
 
   reset(): void {
     this.phase = 'idle';
+    this.waveTimedOut = false;
     this.pauseAfterWave = -1;
     this.pausedMidway = false;
     this.stage = null;

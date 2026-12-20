@@ -29,6 +29,20 @@ import type {
  */
 const SPAWN_WINDOW = 5;
 
+/**
+ * BOSS 档位的 id 前缀。
+ *
+ * `boss*` 与 `midboss*` 是两套档位，只在 `kind` 为 `boss` / `midboss` 的
+ * 波次里出现；普通波与精英波不得抽到它们（否则第 5 波精英会刷出一只
+ * 1800 血的关底 BOSS）。
+ */
+const BOSS_PREFIXES = ['boss', 'midboss'] as const;
+
+/** 这个敌人模板 id 是否属于 BOSS 档位 */
+function isBossType(id: string): boolean {
+  return BOSS_PREFIXES.some((p) => id.startsWith(p));
+}
+
 /** 生成参数 */
 export interface GenOptions {
   /** 主种子 */
@@ -55,13 +69,45 @@ function genWave(
   pool: EnemyPool,
   waveIndex: number,
 ): WaveDef {
-  // 候选敌人列表
+  const poolKeys = Object.keys(pool);
+  const mobKeys = poolKeys.filter((id) => !isBossType(id));
+  const tier = mobKeys.filter((id) => id.startsWith('elite_') === (slot.kind === 'elite'));
+  const groundFor = tier.length ? tier : mobKeys.length ? mobKeys : poolKeys;
+
+  // 候选敌人列表（普通波 / 精英波不得抽到 BOSS）
   const candidates = slot.allow && slot.allow.length > 0
     ? slot.allow.filter((id) => pool[id])
-    : Object.keys(pool);
+    : groundFor;
 
-  // 若允许列表全无效，退回全池
-  const usable = candidates.length > 0 ? candidates : Object.keys(pool);
+  // 若允许列表全无效，退回杂兵池
+  const usable = candidates.length > 0 ? candidates : groundFor;
+
+  /*
+   * BOSS / 道中 BOSS 单独成池，不与杂兵共用候选列表。
+   *
+   * 以前这里直接取 usable[0]，而结构模板没写 allow 时 usable 等于整个敌池，
+   * 敌池的第一个键是 grunt —— 于是四幕的关底 BOSS 全都变成了 12 血杂兵，
+   * boss_placeholder（1800 血、三阶段）只在普通波里随机冒出来。
+   *
+   * 现在按三级解析：
+   *   ① 结构模板 allow 里显式声明的
+   *   ② 按 id 前缀筛（boss* / midboss*）
+   *   ③ 兜底 usable[0]（只应发生在测试用的合成池上，那种池里没有 BOSS）
+   */
+  if (slot.kind === 'boss' || slot.kind === 'midboss') {
+    const declared = (slot.allow ?? []).filter((id) => pool[id]);
+    const byPrefix = poolKeys.filter((id) => id.startsWith(slot.kind));
+    const typeId = declared[0] ?? byPrefix[0] ?? usable[0]!;
+
+    return {
+      id: `wave_${waveIndex}_${slot.kind}`,
+      kind: slot.kind,
+      // BOSS 只有一个，位置固定居中上方
+      spawns: [{ typeId, x: 0.5, y: -0.1, delay: 0 }],
+      duration: slot.duration,
+      clearOn: 'either',
+    };
+  }
 
   // 数量：[countMin, countMax]
   const span = Math.max(0, slot.countMax - slot.countMin);
@@ -93,17 +139,6 @@ function genWave(
       x: Math.round(x * 1000) / 1000,
       y: Math.round(y * 1000) / 1000,
       delay: Math.round(delay * 100) / 100,
-    });
-  }
-
-  // BOSS / 道中 BOSS 只有一个，位置固定居中上方
-  if (slot.kind === 'boss' || slot.kind === 'midboss') {
-    spawns.length = 0;
-    spawns.push({
-      typeId: usable[0]!,
-      x: 0.5,
-      y: -0.1,
-      delay: 0,
     });
   }
 
@@ -174,7 +209,7 @@ export function generateStage(opts: GenOptions): StageGenResult {
 
     // 校验 3：每波至少有一个敌人
     for (const w of waves) {
-      if (w.spawns.length === 0) {
+      if (w.spawns.length === 0 || w.spawns.some(s => !pool[s.typeId])) {
         errors.push(`空波次：${w.id}`);
       }
     }

@@ -1,3 +1,4 @@
+import { Rng } from '../core/rng';
 /**
  * 粒子与闪光特效。
  *
@@ -39,7 +40,14 @@ const MAX_PARTICLES = 400;
 
 export class Effects {
   readonly root: Container;
+  private readonly rng = new Rng(119);
   private gfx: Graphics;
+  reset(): void {
+    this.particles.length = 0;
+    this.flash = 0;
+    this.gfx.clear();
+    this.flashGfx.clear();
+  }
   private particles: Particle[] = [];
 
   /** 全屏闪白/闪色的强度，0..1，每帧衰减 */
@@ -63,21 +71,21 @@ export class Effects {
   burst(x: number, y: number, color: number, radius: number): void {
     const n = Math.min(22, 8 + Math.round(radius * 0.6));
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const sp = 60 + Math.random() * 190;
+      const a = this.rng.next() * Math.PI * 2;
+      const sp = 60 + this.rng.next() * 190;
       this.push({
         x,
         y,
         vx: Math.cos(a) * sp,
         vy: Math.sin(a) * sp - 20,
-        life: 0.35 + Math.random() * 0.4,
+        life: 0.35 + this.rng.next() * 0.4,
         maxLife: 0.75,
-        size: 1.6 + Math.random() * 2.6,
+        size: 1.6 + this.rng.next() * 2.6,
         color,
         kind: i % 3 === 0 ? 'shard' : 'dot',
         drag: 3.2,
-        rot: Math.random() * 6.28,
-        vrot: (Math.random() - 0.5) * 14,
+        rot: this.rng.next() * 6.28,
+        vrot: (this.rng.next() - 0.5) * 14,
       });
     }
     // 扩散环
@@ -100,16 +108,16 @@ export class Effects {
   /** 命中火花：小而快，只表示"打到了" */
   hit(x: number, y: number, color: number): void {
     for (let i = 0; i < 3; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const sp = 40 + Math.random() * 90;
+      const a = this.rng.next() * Math.PI * 2;
+      const sp = 40 + this.rng.next() * 90;
       this.push({
         x,
         y,
         vx: Math.cos(a) * sp,
         vy: Math.sin(a) * sp,
-        life: 0.16 + Math.random() * 0.12,
+        life: 0.16 + this.rng.next() * 0.12,
         maxLife: 0.28,
-        size: 1.1 + Math.random() * 1.2,
+        size: 1.1 + this.rng.next() * 1.2,
         color,
         kind: 'dot',
         drag: 5,
@@ -155,21 +163,21 @@ export class Effects {
     });
 
     for (let i = 0; i < 70; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const sp = 120 + Math.random() * 320;
+      const a = this.rng.next() * Math.PI * 2;
+      const sp = 120 + this.rng.next() * 320;
       this.push({
         x,
         y,
         vx: Math.cos(a) * sp,
         vy: Math.sin(a) * sp,
-        life: 0.5 + Math.random() * 0.5,
+        life: 0.5 + this.rng.next() * 0.5,
         maxLife: 1.0,
-        size: 1.5 + Math.random() * 2.4,
+        size: 1.5 + this.rng.next() * 2.4,
         color: i % 4 === 0 ? 0xffffff : color,
         kind: 'shard',
         drag: 2.2,
-        rot: Math.random() * 6.28,
-        vrot: (Math.random() - 0.5) * 16,
+        rot: this.rng.next() * 6.28,
+        vrot: (this.rng.next() - 0.5) * 16,
       });
     }
 
@@ -198,8 +206,8 @@ export class Effects {
     this.push({
       x,
       y,
-      vx: (Math.random() - 0.5) * 20,
-      vy: -70 - Math.random() * 40,
+      vx: (this.rng.next() - 0.5) * 20,
+      vy: -70 - this.rng.next() * 40,
       life: 0.4,
       maxLife: 0.4,
       size: 2.2,

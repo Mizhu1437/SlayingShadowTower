@@ -71,7 +71,11 @@ async function main() {
     if (el) stageEl.appendChild(el);
   }
 
-  const world = new World({ seed: 20261026 });
+  const params = new URLSearchParams(location.search);
+  const requested = params.get('seed') ?? '';
+  const nextSeed = () => /^\d{1,10}$/.test(requested) && Number(requested) <= 0xffffffff
+    ? Number(requested) : crypto.getRandomValues(new Uint32Array(1))[0]!;
+  const world = new World({ seed: nextSeed() });
   const input = new Input();
   input.attach();
 
@@ -98,6 +102,10 @@ async function main() {
   function syncLayout(): void {
     const v = computeLayout();
     const fBottom = v.fieldY + v.fieldH;
+    frame.root.scale.set(v.scale);
+    frame.root.position.set(v.fieldX, v.fieldY);
+    document.documentElement.style.setProperty('--field-x', `${v.fieldX}px`);
+    document.documentElement.style.setProperty('--field-bottom', `${fBottom}px`);
 
     // 灵力/符卡：紧贴战场底边
     const bl = document.getElementById('bottom-left');
@@ -110,7 +118,7 @@ async function main() {
     // 手牌区：灵力下方
     const hand = document.getElementById('hand-area');
     if (hand) {
-      hand.style.top = `${fBottom + Math.round(46 * v.uiScale)}px`;
+      hand.style.top = `${fBottom + Math.round(34 * v.uiScale)}px`;
       hand.style.width = `${v.handW}px`;
     }
 
@@ -133,7 +141,7 @@ async function main() {
       const handTop = document.getElementById('hand-area')?.getBoundingClientRect().top;
       const rowY = handTop
         ? handTop
-        : fBottom + Math.round(46 * v.uiScale);
+        : fBottom + Math.round(34 * v.uiScale);
       bar.style.left = '0';
       bar.style.width = '100vw';
       bar.style.top = `${Math.round(rowY + 40 * v.uiScale)}px`;
@@ -173,7 +181,7 @@ async function main() {
       ps.style.top = `${Math.round(topY - 100 * v.uiScale)}px`;
 
       // 左装饰栏的中心位置（战场左缘再往里收一些）
-      const panelW = v.fieldX * 0.38;
+      const panelW = v.fieldX * 0.62;
       ps.style.left = `${Math.round(v.fieldX - panelW + (panelW - 168) / 2)}px`;
     }
 
@@ -219,8 +227,15 @@ async function main() {
       const r = world.buyShopItem(index);
       if (!r.ok) {
         // 钱不够或已售出，给个短暂提示
-        shopHint = r.reason === 'no_money' ? '蜃銭不足' : '无法购买';
+        shopHint = r.reason === 'no_money' ? '蜃銭不足' :
+          r.reason === 'spell_full' ? '符卡已满' :
+          r.reason === 'passive_slots_full' ? '符片槽已满' : '无法购买';
+        sfx.denied();
         shopHintTimer = 1.6;
+      } else {
+        shopHint = '';
+        shopHintTimer = 0;
+        sfx.purchase();
       }
     },
     onRemoveCard: (cardId) => {
@@ -247,11 +262,14 @@ async function main() {
   /**
    * 开始一局：应用「难度 + 机体」的选择，重置世界，进入 playing。
    *
-   * 顺序很重要：先换机体再重置 ——
-   * setCharacter 会重建自机与初始卡组，必须发生在 reset 之前，
-   * 否则 reset 会把刚建好的机体覆盖掉。
    */
-  function startRun(pick: MenuPick): void {
+  function startRun(pick: MenuPick, seed = nextSeed()): void {
+    gameStarted = false;
+    pileViewer.hide();
+    deckOverlay.hide();
+    input.clearPressed();
+    shopHint = '';
+    shopHintTimer = 0;
     /*
      * 经黑场进入对局。
      *
@@ -260,9 +278,12 @@ async function main() {
      */
     fadeThrough(() => {
       world.setDifficulty(pick.difficulty);
-      world.setCharacter(pick.characterId);
-      world.reset();
-      world.flow.startGame();
+      world.reset(seed, pick.characterId);
+      loop.reset();
+      document.documentElement.style.setProperty('--accent', world.character.accent);
+      document.getElementById('pilot')!.textContent = world.character.name;
+      document.getElementById('run-seed')!.textContent = `种子  ${world.seed}`;
+      renderer.resetEffects();
 
       // 关卡生成放在这里而不是启动时 ——
       // 菜单阶段不该在后台生成关卡，否则玩家看到的难度
@@ -285,6 +306,7 @@ async function main() {
     gameStarted = false;
     world.flow.onCleared();
     const stats = world.buildRunStats(outcome);
+    pileViewer.hide();
 
     /*
      * 经过一次黑场再显示结算。
@@ -322,13 +344,13 @@ async function main() {
    * Boss 战两侧立绘。
    *
    * 只有关底 BOSS 波才出现；普通波、道中波都不显示。
-   * 第二幕 BOSS 尚未定稿、第四幕没有独立角色，这两幕右侧留空。
+   * 第二幕与第三幕 BOSS 尚未定稿，这两幕右侧留空。
    */
   const bossBanners = new BossBanners(document.body);
 
   const BOSS_SIDES: Record<number, BossSideInfo> = {
     1: { img: './art/enemy/enemy_chiyi.png', cn: '天弓千亦', en: 'Tenkyuu Chimata' },
-    3: { img: './art/enemy/enemy_beizi.png', cn: '渡里贝子', en: 'Watari Beizi' },
+    4: { img: './art/enemy/enemy_beizi.png', cn: '渡里贝子', en: 'Watari Beizi' },
   };
 
   // 标题 → 难度 → 机体 → 对局，三步分屏由 MenuUI 内部管理
@@ -352,9 +374,6 @@ async function main() {
   const RAMP_SEC = 0.45;
   let resumeRamp = 0;
 
-  /** 上一帧的自机残机，用于侦测中弹 */
-  let lastLives = 3;
-
   const pauseUI = new PauseUI(document.body, (action: PauseAction) => {
     switch (action) {
       case 'resume':
@@ -365,7 +384,7 @@ async function main() {
       case 'restart':
         paused = false;
         pauseUI.close();
-        startRun({ difficulty: menuUI.currentPick.difficulty, characterId: menuUI.currentPick.characterId });
+        startRun(menuUI.currentPick, world.seed);
         break;
       case 'title':
         paused = false;
@@ -373,11 +392,6 @@ async function main() {
         gameStarted = false;
         world.flow.toMenu();
         menuUI.show('title');
-        break;
-      case 'manual':
-        // 手册在菜单里，暂停时先回标题再打开，避免两套界面叠在一起
-        break;
-      case 'options':
         break;
     }
   });
@@ -387,7 +401,8 @@ async function main() {
     if (!gameStarted || paused) return;
     paused = true;
     sfx.cancel();          // 暂停用"取消"音，和 X 键的手感一致
-    pauseUI.open();
+    pileViewer.hide();
+    pauseUI.open(world.seed);
   }
 
   // 启动时回到标题画面。World 默认是 playing（纯逻辑层的默认值），
@@ -430,6 +445,7 @@ async function main() {
   });
 
   window.addEventListener('keydown', (e) => {
+    if (!import.meta.env.DEV || !gameStarted || paused || deckOverlay.isOpen) return;
     // 反引号键：不同键盘布局的 key 值可能是 ` 或 ~
     if (e.key === '`' || e.key === '~' || e.code === 'Backquote') {
       // 不能因为焦点在输入框里就跳过：
@@ -448,12 +464,13 @@ async function main() {
   let shopHint = '';
   let shopHintTimer = 0;
 
-  /** 离开商店并进入下一幕；最后一幕则结算 */
   function leaveShop(): void {
-    const advanced = world.leaveShopAndAdvance();
-    if (!advanced && world.phase === 'cleared') {
-      syncOverlay();
-    }
+    if (!world.leaveShopAndAdvance()) return;
+    shopUI.hide();
+    shopHint = '';
+    shopHintTimer = 0;
+    input.clearPressed();
+    resumeRamp = RAMP_SEC;
   }
 
   // ---------- HUD ----------
@@ -532,8 +549,10 @@ async function main() {
     lastEnergySig = sig;
 
     hudEnergyPips.innerHTML = '';
+    hudEnergyPips.dataset.value = String(Number(value.toFixed(1)));
     for (let i = 0; i < cap; i++) {
       const img = document.createElement('img');
+      img.style.opacity = value > i && value < i + 1 ? String(value - i) : '1';
       img.src = i < value
         ? './art/ui/energy_full.png'
         : './art/ui/energy_empty.png';
@@ -556,36 +575,6 @@ async function main() {
    * 一个短促的方波「嘀」，音量压得很低（0.06），
    * 只作为节奏提示，不该盖过玩家注意力。
    */
-  let audioCtx: AudioContext | null = null;
-  function playWarningBeep(): void {
-    try {
-      if (!audioCtx) {
-        audioCtx = new (window.AudioContext
-          || (window as unknown as { webkitAudioContext: typeof AudioContext })
-            .webkitAudioContext)();
-      }
-      const ctx = audioCtx;
-      if (ctx.state === 'suspended') void ctx.resume();
-
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'square';
-      osc.frequency.value = 880;
-
-      // 极短包络，避免爆音
-      const t = ctx.currentTime;
-      gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(0.06, t + 0.005);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(t);
-      osc.stop(t + 0.1);
-    } catch {
-      // 音频不可用（浏览器策略/无设备）时静默跳过，不影响游戏
-    }
-  }
   const hudActName = document.getElementById('act-name')!;
   const hudActBanner = document.getElementById('act-banner-img') as HTMLImageElement;
   const hudEnergyPips = document.getElementById('energy-pips')!;
@@ -671,8 +660,13 @@ async function main() {
 
   window.addEventListener('keydown', (e) => {
     sfx.unlock();
-    // 暂停打开时，按键全部交给 MenuCursor 处理
+    if (consoleOpen || e.repeat) return;
+    if (e.key.toLowerCase() === 'm') sfx.toggleMute();
     if (paused) return;
+    if (deckOverlay.isOpen && e.key === 'Escape') {
+      deckOverlay.hide();
+      return;
+    }
 
     // 游戏中按 Esc 打开暂停
     if (gameStarted && world.phase === 'playing' && e.key === 'Escape') {
@@ -681,14 +675,6 @@ async function main() {
       return;
     }
 
-    if (world.phase === 'shop') {
-      // 商店里 Enter 直接离开（删卡待选时先进效删卡，不离开）
-      if (e.key === 'Enter' && !world.pendingRemoveCard) {
-        leaveShop();
-        e.preventDefault();
-      }
-    }
-    // dead 阶段的按键由 MenuCursor 处理（Z 续关 / X 放弃）
   });
 
   let fpsAcc = 0;
@@ -713,74 +699,46 @@ async function main() {
     if (consoleOpen) {
       world.input = { dx: 0, dy: 0, focus: false };
       input.clearPressed();
-      renderer.render(world, realDt);
+      renderer.render(world, 0);
 
-    /*
-     * 战斗特效触发。
-     *
-     * 渲染层只读 World，但"刚刚发生了什么"需要一个上帧对比 ——
-     * 所以放在这里：main 本来就是事件的观察者。
-     *
-     * 击破爆散不在这里：它在 renderEnemies 里用敌人自己的
-     * dead 标记触发，那里能拿到精确的坐标。
-     */
-    {
-      // 自机中弹：残机减少
-      if (world.player.lives < lastLives) {
-        renderer.fx.playerHit();
-      }
-      lastLives = world.player.lives;
-
-      // 符卡清屏：本步刚放出去
-      if (world.bombFlashThisStep) {
-        renderer.fx.shockwave(
-          world.player.x,
-          world.player.y,
-          0x9fe3ff,
-          FIELD_W,
-          FIELD_H,
-        );
-      }
-    }
-      handUI.render(world.deck);
       syncOverlay();
       return;
     }
 
-    // 输入 → 逻辑
-    world.input = input.toInput();
-    // pressBomb() 本身返回"是否真的放出去了"，不用自己比对状态
-    if (input.consume('x') && world.pressBomb()) sfx.spell();
-    if (input.consume('c')) world.deck.cycleSelection();
-    if (input.consume('z')) {
-      const before = world.deck.pile.handSize;
-      world.playSelectedCard();
-      // 只有真的打出去了才响 —— 能量不足时不该有"使用成功"的反馈
-      if (world.deck.pile.handSize !== before) sfx.card();
-    }
-
-    // 牌堆查看：E 抽牌堆 / Q 弃牌堆 / Tab 卡组总览
-    if (input.consume('e')) {
-      pileViewer.setAnchor('right');
-      pileViewer.toggle('draw', world.deck.pile);
-    }
-    if (input.consume('q')) {
-      pileViewer.setAnchor('left');
-      pileViewer.toggle('discard', world.deck.pile);
-    }
-    if (input.consume('tab')) {
+    const playing = gameStarted && !paused && world.phase === 'playing';
+    if (playing && input.consume('tab')) {
+      pileViewer.hide();
       deckOverlay.toggle(
-        world.deck.pile.allCards(),
-        world.deck.passiveSlots,
-        world.deck.passives.length,
+        [...world.deck.pile.allCards(), ...world.deck.passives],
+        world.deck.passiveSlots, world.deck.passives.length,
       );
+    } else if (playing && !deckOverlay.isOpen) {
+      world.input = input.toInput();
+      if (input.consume('x') && world.pressBomb()) sfx.spell();
+      if (input.consume('c')) { world.deck.cycleSelection(); sfx.move(); }
+      if (input.consume('z')) {
+        if (world.playSelectedCard()) {
+          sfx.card();
+          renderer.fx.hit(world.player.x, world.player.y - 10, 0xffda92);
+        } else {
+          sfx.denied();
+          handUI.deny();
+        }
+      }
+      if (input.consume('e')) {
+        pileViewer.setAnchor('right');
+        pileViewer.toggle('draw', world.deck.pile);
+      }
+      if (input.consume('q')) {
+        pileViewer.setAnchor('left');
+        pileViewer.toggle('discard', world.deck.pile);
+      }
     }
-
     input.clearPressed();
 
     // 固定步推进。卡组总览打开时暂停 —— 那是玩家做长期规划的时刻，
     // 需要完整注意力，不能边躲弹边看牌组。
-    if (!deckOverlay.isOpen && gameStarted && !paused) {
+    if (!deckOverlay.isOpen && playing) {
       // 恢复斜坡：把喂给固定步长的 dt 压小，逻辑推进自然变慢
       let scale = 1;
       if (resumeRamp > 0) {
@@ -789,7 +747,22 @@ async function main() {
         scale = 0.25 + 0.75 * t;
       }
       loop.advance(realDt * scale, () => {
+        if (world.phase !== 'playing') return;
+        const { lives } = world.player;
+        const { kills, coins } = world;
         world.step();
+        if (world.player.lives < lives) {
+          renderer.fx.playerHit();
+          sfx.hit();
+        }
+        if (world.kills > kills) sfx.kill();
+        if (world.coins > coins && !world.flow.paused) {
+          renderer.fx.coinPick(world.player.x, world.player.y);
+          sfx.pickup();
+        }
+        if (world.bombFlashThisStep) {
+          renderer.fx.shockwave(world.player.x, world.player.y, 0xbce4ff, FIELD_W, FIELD_H);
+        }
       });
     } else {
       lastT = performance.now();   // 避免关闭后一次性补很多帧
@@ -804,9 +777,10 @@ async function main() {
     const sceneVisible = menuUI.currentScreen === 'none';
 
     if (sceneVisible) {
-      renderer.updateBackdrop(realDt);
+      const dt = playing && !deckOverlay.isOpen ? Math.min(realDt, 0.1) : 0;
+      renderer.updateBackdrop(dt);
       renderer.setAct(world.currentAct);
-      renderer.render(world, realDt);
+      renderer.render(world, dt);
     }
 
     /*
@@ -820,15 +794,15 @@ async function main() {
       const isBoss = gameStarted && !paused && kind === 'boss';
       const selfInfo: BossSideInfo = {
         img: './art/chara/chara_mokou.png',
-        cn: '藤原妹红',
-        en: 'Fujiwara no Mokou',
+        cn: world.character.name,
+        en: world.character.nameEn,
       };
       const enemy = BOSS_SIDES[world.currentAct + 1]
         ?? { img: null, cn: '', en: '' };
       bossBanners.update(isBoss, selfInfo, enemy);
     }
 
-    handUI.render(world.deck);
+    handUI.render(world);
     pileViewer.syncCounts(world.deck.pile);
     {
       const all = document.getElementById('pv-count-all');
@@ -926,7 +900,7 @@ async function main() {
         // 每秒一声警告（只在 ≤10 秒时）
         if (warn && sec !== lastWarnSecond) {
           lastWarnSecond = sec;
-          playWarningBeep();
+          sfx.warning();
         }
       } else {
         renderer.setFieldTimer(null, false);
@@ -937,24 +911,17 @@ async function main() {
       lastWarnSecond = -1;
     }
 
-    // ── 幕间商店 ──
-    // 一幕打完后自动进入商店（只触发一次：enterShop 内部会拒绝重复进入）
-    if (world.phase === 'playing' && world.actCleared) {
-      world.enterShop();
-    }
-
-    /*
-     * 通关检测：World 在最后一幕打完后会把 phase 置为 cleared。
-     * 这里负责弹出结算界面 —— 逻辑层不碰 UI，
-     * 由外层观察状态变化来驱动，避免 core 依赖 DOM。
-     */
+    if (world.phase !== 'playing' && pileViewer.isOpen) pileViewer.hide();
     if (world.phase === 'cleared' && gameStarted) {
       endRun('cleared');
     }
 
     if (shopHintTimer > 0) {
       shopHintTimer -= realDt;
-      if (shopHintTimer <= 0) shopHint = '';
+      if (shopHintTimer <= 0) {
+        shopHint = '';
+        shopUI.clearHint();
+      }
     }
 
     if (world.phase === 'shop') {
@@ -978,11 +945,9 @@ async function main() {
     syncOverlay();
   });
 
-  (window as unknown as { __world: World }).__world = world;
-  // 调试：暴露特效层，便于手动验证爆散/冲击波的效果
-  (window as unknown as { __fx: unknown }).__fx = renderer.fx;
-  (window as unknown as { __pixiApp: unknown }).__pixiApp = app;
-  (window as unknown as { __frame: unknown }).__frame = frame;
+  if (import.meta.env.DEV) {
+    Object.assign(window, { __world: world, __fx: renderer.fx, __pixiApp: app, __frame: frame });
+  }
 }
 
 main().catch((err) => {

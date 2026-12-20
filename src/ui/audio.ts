@@ -1,3 +1,4 @@
+import { Rng } from '../core/rng';
 /**
  * 音效。
  *
@@ -79,44 +80,60 @@ class Sfx {
     osc.stop(now + dur + 0.02);
   }
 
-  /** 光标移动：极短的一下，只是"触到了"的反馈 */
-  move(): void {
-    this.tone(1180, 0.05, 'square', 1420, 0.16);
+  toggleMute(): void {
+    this.setMuted(!this.muted);
+    this.syncLabel();
+    this.move();
   }
 
-  /** 确定：上行的两声，明确"进去了" */
-  confirm(): void {
-    this.tone(760, 0.07, 'triangle', 900, 0.4);
-    window.setTimeout(() => this.tone(1140, 0.11, 'triangle', 1200, 0.33), 55);
+  syncLabel(): void {
+    const el = document.getElementById('sound-state');
+    if (el) el.textContent = this.muted ? '已静音' : '音效开启';
   }
 
-  /** 取消：下行的两声 */
-  cancel(): void {
-    this.tone(680, 0.07, 'triangle', 560, 0.32);
-    window.setTimeout(() => this.tone(430, 0.12, 'triangle', 360, 0.28), 50);
+  // 短促的滤波噪声模拟纸张、碎裂和风压，同一缓冲区可反复使用。
+  private noise?: AudioBuffer;
+  private rustle(hz: number, length: number, volume: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || this.muted) return;
+    if (!this.noise) {
+      this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const data = this.noise.getChannelData(0);
+      const rng = new Rng(73);
+      for (let i = 0; i < data.length; i++) data[i] = rng.next() * 2 - 1;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    const gain = ctx.createGain();
+    const t = ctx.currentTime;
+    filter.frequency.setValueAtTime(hz, t);
+    filter.frequency.exponentialRampToValueAtTime(hz * 0.28, t + length);
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(volume, t + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    src.connect(filter).connect(gain).connect(this.master);
+    src.start(t);
+    src.stop(t + length);
   }
 
-  /** 打出卡牌：偏低的一声闷响 + 一点砂砾感 */
-  card(): void {
-    this.tone(330, 0.12, 'triangle', 220, 0.42);
-    this.tone(1600, 0.05, 'square', 900, 0.10);
-  }
+  move(): void { this.rustle(4700, 0.08, 0.32); }
+  confirm(): void { this.tone(820, 0.10, 'sine', 420, 0.35); }
+  cancel(): void { this.rustle(1200, 0.16, 0.6); }
+  denied(): void { this.tone(155, 0.12, 'triangle', 75, 0.5); }
+  card(): void { this.rustle(5800, 0.23, 0.95); this.tone(300, 0.12, 'triangle', 120, 0.42); }
+  spell(): void { this.rustle(2900, 0.65, 1.05); this.tone(160, 0.48, 'sine', 45, 0.66); }
+  kill(): void { this.rustle(1700, 0.16, 0.74); }
+  hit(): void { this.rustle(800, 0.36, 1.2); this.tone(235, 0.22, 'triangle', 52, 0.6); }
+  purchase(): void { this.tone(2300, 0.18, 'sine', 1800, 0.23); }
+  warning(): void { this.tone(880, 0.09, 'triangle', 760, 0.22); }
 
-  /** 释放符卡：低频铺底 + 高频扫上去，要有"清屏"的分量 */
-  spell(): void {
-    this.tone(90, 0.55, 'sine', 55, 0.55);
-    this.tone(520, 0.42, 'sawtooth', 1500, 0.22);
-    window.setTimeout(() => this.tone(1500, 0.3, 'triangle', 700, 0.18), 90);
-  }
-
-  /** 子弹发射：很轻的一下，密集时会连成沙沙声，所以音量压到最低 */
-  shot(): void {
-    this.tone(1800, 0.035, 'square', 2400, 0.07);
-  }
-
-  /** 敌人被击破 */
-  kill(): void {
-    this.tone(520, 0.16, 'sawtooth', 130, 0.24);
+  private lastPickup = -Infinity;
+  pickup(): void {
+    if (!this.ctx || this.ctx.currentTime - this.lastPickup < 0.09) return;
+    this.lastPickup = this.ctx.currentTime;
+    this.tone(1640, 0.075, 'sine', 2150, 0.11);
   }
 }
 

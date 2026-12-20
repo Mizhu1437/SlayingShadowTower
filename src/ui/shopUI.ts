@@ -1,3 +1,4 @@
+import { cardArt } from './cardArt';
 /**
  * 商店界面（DOM）。
  *
@@ -51,7 +52,7 @@ export class ShopUI {
           <div class="shop-remove-list" id="shop-remove-list"></div>
         </div>
         <div class="shop-foot">
-          <button class="shop-btn shop-leave" id="shop-leave">离开（Enter）</button>
+          <span>方向键 选购　 Z / Enter 确认　 X 离开</span>
         </div>
       </div>
     `;
@@ -92,7 +93,13 @@ export class ShopUI {
   }
 
   /** 隐藏商店 */
+  clearHint(): void {
+    this.hintEl.textContent = '';
+    this.hintEl.classList.remove('warn');
+  }
+
   hide(): void {
+    if (this.visible) menuCursor.unbind();
     this.visible = false;
     this.root.classList.add('hidden');
     this.lastSig = '';
@@ -126,6 +133,9 @@ export class ShopUI {
       this.hintEl.classList.remove('warn');
     }
 
+    this.listEl.classList.toggle('hidden', pendingRemove);
+    this.root.querySelector('.shop-foot')!.textContent = pendingRemove
+      ? '方向键 选牌　 Z / Enter 确认焚符' : '方向键 选购　 Z / Enter 确认　 X 离开';
     // 商品列表
     this.listEl.innerHTML = '';
     for (const item of shop.state.items) {
@@ -147,7 +157,10 @@ export class ShopUI {
           if (!el.classList.contains('sold')) this.cb.onBuy(i);
         },
       }));
-      menuCursor.bind(items, { onCancel: () => this.cb.onLeave() });
+      menuCursor.bind(items, {
+        initial: force ? 0 : menuCursor.currentIndex,
+        onCancel: () => this.cb.onLeave(),
+      });
     }
 
     // 删卡面板
@@ -200,6 +213,7 @@ export class ShopUI {
       : '';
 
     el.innerHTML = `
+      ${item.card ? `<img class="shop-art" src="${cardArt(item.card.id)}" alt="">` : ''}
       <div class="si-kind">${kindLabel[item.kind] ?? ''}</div>
       <div class="si-name">${item.name}</div>
       ${energyBadge}

@@ -2,12 +2,12 @@
 把生图得到自机像素绘处理成 48×48 的透明精灵。
 
 生成结果的问题：
-  1. 背景不是透明的，是一块带渐变的紫色
+  1. 背景不是透明的，是一块带渐变的紫色或品红
   2. 右下角有"AI生成"水印
 
 处理链路：
-  1. 从四边向内 flood fill，把连通的紫色背景变透明
-     （允许颜色渐变，但不允许跨越人物描边）
+  1. 按颜色规则选出像背景的连通块，只保留面积够大的，变透明
+     （蓝紫、品红两种底色都支持，不允许跨越人物描边）
   2. 移除面积过小的孤立不透明块 —— 水印、噪点都在这一步清掉
   3. 裁到人物包围盒，按最大边等比放进 48×48
   4. 缩小用 LANCZOS 再量化到少量颜色，保持像素画观感
@@ -23,7 +23,7 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "vibe_images" / "pixel_player_back_1796181741856_d537f6d1.png"
+SRC = ROOT / "vibe_images" / "mokou_back_sprite_clean_1797317027249_aba2d076.png"
 OUT = ROOT / "public" / "art" / "pixel" / "pixel_player.png"
 
 TARGET = 48
@@ -54,22 +54,26 @@ def flood_background(rgb: np.ndarray) -> np.ndarray:
     f = rgb.astype(np.int16)
     r, g, b = f[..., 0], f[..., 1], f[..., 2]
 
-    # 紫色：蓝明显高于绿，且蓝不低于红
+    # 背景色可能是蓝紫，也可能是品红/粉（这次生图给的品红）：
+    # 两者共同的判据是「红蓝都显著高于绿」。人物是银白/赤红/肤色，
+    # 白发的三个通道接近、红橙发梢的蓝很低、肤色差不够大，都不会被误选。
     purple = (b - g > 48) & (b >= r - 6) & (b > 70)
+    magenta = (r - g > 80) & (b - g > 80) & (r > 120) & (b > 90)
+    background_color = purple | magenta
 
-    # 保留所有面积足够大的紫色连通块。
+    # 保留所有面积足够大的背景色连通块。
     #
     # 一开始只保留"与边缘连通"的洋红，结果两腿之间那块紫底进不去，
     # 缩到 48px 后变成一条紫色竖条。人物身上没有大面积紫色，
     # 所以这里改用面积阈值 —— 既能清掉腿间的底，又不会误伤细节。
-    lab, n = ndimage.label(purple)
+    lab, n = ndimage.label(background_color)
     if n == 0:
-        return np.zeros(purple.shape, dtype=bool)
+        return np.zeros(background_color.shape, dtype=bool)
 
-    sizes = ndimage.sum(purple, lab, index=np.arange(1, n + 1))
+    sizes = ndimage.sum(background_color, lab, index=np.arange(1, n + 1))
     keep = [i + 1 for i, sz in enumerate(sizes) if sz >= 400]
     if not keep:
-        return np.zeros(purple.shape, dtype=bool)
+        return np.zeros(background_color.shape, dtype=bool)
 
     bg = np.isin(lab, keep)
 

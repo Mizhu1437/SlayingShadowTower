@@ -2,7 +2,7 @@
  * 能量系统。
  *
  * 规则（DESIGN.md 第三节）：
- *   上限 E = 3，回复间隔 = 抽牌间隔 T = 3.0s
+ *   上限 E = 3，回复间隔 = 抽牌间隔 T = 5.0s
  *   满能量时计时器清零，不累积
  *   每幕开局回满
  *   过载停顿期间能量照常回复（停的是抽牌，不是时间）
@@ -64,7 +64,7 @@ export class Energy {
   /** 扣能量。不足时返回 false 且不扣。 */
   pay(cost: number): boolean {
     if (this.value < cost) return false;
-    this.value -= cost;
+    this.value = Math.round((this.value - cost) * 1e9) / 1e9;
     return true;
   }
 

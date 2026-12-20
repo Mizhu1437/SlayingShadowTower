@@ -12,9 +12,7 @@ import { menuCursor, type MenuItem } from './menuCursor';
 export type PauseAction =
   | 'resume'
   | 'restart'
-  | 'title'
-  | 'manual'
-  | 'options';
+  | 'title';
 
 export class PauseUI {
   private root: HTMLElement;
@@ -32,6 +30,7 @@ export class PauseUI {
       <div class="p-panel">
         <div class="p-fan"><span>游戏暂停</span></div>
         <div class="p-menu" id="p-menu"></div>
+        <div class="p-help">C 切牌　Z 出牌　X 符卡　M 音效<br>Tab 卡组　Q / E 弃牌堆与抽牌堆<br><span id="p-seed"></span></div>
       </div>
     `;
     host.appendChild(this.root);
@@ -40,8 +39,7 @@ export class PauseUI {
       ['继续游戏', 'resume'],
       ['重新开始', 'restart'],
       ['返回标题', 'title'],
-      ['游戏说明', 'manual'],
-      ['游戏选项', 'options'],
+
     ];
 
     const box = this.root.querySelector('#p-menu')!;
@@ -67,7 +65,8 @@ export class PauseUI {
     return this.opened;
   }
 
-  open(): void {
+  open(seed: number): void {
+    this.root.querySelector('#p-seed')!.textContent = `种子  ${seed}　·　重新开始沿用本局种子`;
     if (this.opened) return;
     this.opened = true;
     this.root.classList.remove('hidden');

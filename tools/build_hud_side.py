@@ -4,7 +4,7 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "vibe_images" / "hud_side_1796218076162_aa77afa5.png"
+SRC = ROOT / "vibe_images" / "hud-side-panel-clean_1797316928200_60f80420.png"
 OUT = ROOT / "public" / "art" / "ui" / "hud_side.png"
 
 im = Image.open(SRC).convert("RGB")

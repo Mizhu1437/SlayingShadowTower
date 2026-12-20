@@ -1,3 +1,4 @@
+import { cardArt } from './cardArt';
 /**
  * 手牌 UI（DOM 实现）。
  *
@@ -8,7 +9,8 @@
  * 位置：屏幕底部，紧贴场地边缘下方，绝不遮挡弹幕区。
  */
 
-import type { Deck } from '../core/cards/deck';
+import type { World } from '../core/world';
+import { resolveEffects } from '../core/cards/effects';
 
 export class HandUI {
   private readonly root: HTMLElement;
@@ -38,16 +40,47 @@ export class HandUI {
   }
 
   /** 每帧调用；内部会判断是否需要重建 DOM */
-  render(deck: Deck): void {
+  deny(): void {
+    this.cardEls[this.lastSelected]?.animate([
+      { translate: '0' }, { translate: '-5px' }, { translate: '4px' }, { translate: '0' },
+    ], { duration: 180 });
+  }
+
+  private previewSig = '';
+  private readonly detail = document.getElementById('card-detail')!;
+
+  render(world: World): void {
+    const deck = world.deck;
     const hand = deck.pile.hand;
 
     // 手牌变化签名：只含 id 序列
-    const sig = hand.map((c) => c.id).join(',');
+    const sig = hand.map((c) => c.id).join(',') + '/' + world.cardPower.energyDiscount;
+    const key = [sig, deck.selected, world.player.lives, world.cardPower.damageMul,
+      deck.energy.value, world.character.id].join('|');
+    if (this.previewSig !== key) {
+      this.previewSig = key;
+      const card = deck.selectedCard;
+      const ops = resolveEffects(card?.effects ?? [], world.player.lives, 1);
+      const damage = ops.find(op => 'damage' in op || op.op === 'damage_all');
+      let line = '';
+      if (damage && ('damage' in damage || damage.op === 'damage_all')) {
+        const base = 'damage' in damage ? damage.damage : damage.value;
+        const actual = resolveEffects([damage], world.player.lives, world.cardPower.damageMul)[0]!;
+        const value = 'damage' in actual ? actual.damage : actual.op === 'damage_all' ? actual.value : base;
+        line = `<div class="equation">${'damage' in damage ? '单发' : '每个目标'}　${base} × ${Number(world.cardPower.damageMul.toFixed(4))} = <b>${value}</b></div>`;
+      }
+      const cost = world.cardCost(card?.energy ?? 0);
+      this.detail.innerHTML = card
+        ? `<small>当前选牌　/　${cost} 灵力</small><h3>${escapeHtml(card.name)}</h3>
+           <p>${escapeHtml(card.text ?? '')}</p>${line}
+           <div class="key-hint">C 切牌　 Z ${deck.energy.canPay(cost) ? '出牌' : '灵力不足'}</div>`
+        : '<small>等待抽牌</small><p>移动躲避弹幕，X 可释放符卡。</p>';
+    }
 
     // 重建 DOM 时，选中态会随之丢失，所以必须把 lastSelected 一起失效，
     // 否则下一次循环会误判"选中没变"而不重新上色。
     if (sig !== this.lastSig) {
-      this.rebuild(hand);
+      this.rebuild(hand.map(c => ({ ...c, energy: world.cardCost(c.energy ?? 0) })));
       this.lastSig = sig;
       this.lastSelected = -1;   // ← 关键：强制下一段重新应用选中态
     }
@@ -83,10 +116,7 @@ export class HandUI {
 
       const cost = c.type === 'active' ? (c.energy ?? 0) : -1;
 
-      // 卡图：素材在 public/art/cards/{id}.png
-      // 起始卡有 hougeki_0..3 这类带序号的 id，取前缀映射到同一张图
-      const artId = c.id.replace(/_\d+$/, '');
-      const artSrc = `./art/cards/${artId}.png`;
+      const artSrc = cardArt(c.id);
 
       el.innerHTML = `
         <div class="card-art">

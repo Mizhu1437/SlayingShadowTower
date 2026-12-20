@@ -1,5 +1,7 @@
 # 卡面插画（ART）
 
+> 2026-12-20更新　现有14张PNG与[9种运行时SVG](../src/ui/cardArt.ts)覆盖23种卡。手牌、商店、图鉴共用资源入口。下文为初始生成方案。
+
 > 状态：**14 张卡面已完成**（2026-11-02）
 > 相关：[ART-STAGE.md](ART-STAGE.md) 四幕背景与关卡 UI · [SCOPE.md](SCOPE.md) §2.2 美术可换原则 · [DESIGN.md](DESIGN.md) 卡牌系统
 

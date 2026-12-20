@@ -4,8 +4,8 @@
  * 核心规则（DESIGN.md 第二节）：
  *   初始手牌 S = 3，上限 U = 6
  *   每次抽牌事件触发时：
- *     若 手牌 >= U → 过载：弃全部，重抽 R = min(S + D, U) 张，然后停顿 R × T 秒
- *     否则 → 抽 min(D, U - 手牌数) 张
+ *     若 手牌 >= U → 过载：弃全部，重抽 R = min(S + D, U) 张，然后停顿 S × T 秒
+ *     否则先填充空位，溢出时按溢出量重抽
  *
  * 硬约束：**不得有任何状态标记**。
  * 加"过载后需先打出一张才能再过载"会导致死锁——玩家不出牌就永远卡在 6 张。
@@ -162,17 +162,10 @@ export class Pile {
     idx = this.hand.findIndex((c) => c.id === cardId);
     if (idx >= 0) {
       this.hand.splice(idx, 1);
-      this.clampSelectionPublic();
       return true;
     }
 
     return false;
-  }
-
-  /** 供外部安全地修正选中索引 */
-  private clampSelectionPublic(): void {
-    if (this.hand.length === 0) return;
-    // 选中索引由上层的 Deck 管理，这里只保证不越界留给上层处理
   }
 
   /** 全部卡牌的快照（供商店删卡界面展示） */

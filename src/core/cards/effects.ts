@@ -10,7 +10,28 @@
 import type { EffectOp } from './def';
 
 /** 效果执行所需的上下文，由 World 实现 */
+export type HitStatus = Extract<EffectOp, { op: 'apply_status' }>;
+
+/** 预览与结算共用。条件分支按当前残机展开，倍率只应用一次。 */
+export function resolveEffects(ops: readonly EffectOp[], lives: number, multiplier: number): EffectOp[] {
+  return ops.flatMap((op): EffectOp[] => {
+    switch (op.op) {
+      case 'if_low_life':
+        return resolveEffects(lives <= op.threshold ? op.then : op.else ?? [], lives, multiplier);
+      case 'damage_all':
+      case 'damage_boss':
+        return [{ ...op, value: Math.round(op.value * multiplier) }];
+      case 'pierce_shot':
+      case 'burst_fire':
+        return [{ ...op, damage: Math.round(op.damage * multiplier) }];
+      default:
+        return [op];
+    }
+  });
+}
+
 export interface EffectContext {
+  healLife(value: number): void;
   /** 对全体敌人造成伤害，返回击杀数 */
   damageAll(value: number): number;
   /** 清除半径内的敌弹，返回清除数。radius >= 9999 视为全屏 */
@@ -31,6 +52,7 @@ export interface EffectContext {
   firePierce(
     count: number, damage: number, speed: number, pierce: number, radius: number,
     kind?: 'needle' | 'orb' | 'talisman' | 'firebird',
+    onHit?: HitStatus[],
   ): number;
   /** 开启持续射击窗口 */
   startBurst(
@@ -85,7 +107,7 @@ export function executeEffects(
         break;
       }
       case 'heal_life': {
-        ctx.restoreSpell(0); // 占位，P3 接入真正的回命
+        ctx.healLife(e.value);
         log.push({ op: e.op, detail: `恢复 ${e.value} 残机` });
         break;
       }
@@ -112,6 +134,7 @@ export function executeEffects(
       case 'pierce_shot': {
         const n = ctx.firePierce(
           e.count, e.damage, e.speed, e.pierce, e.radius ?? 12, e.kind,
+          effects.filter((op): op is HitStatus => op.op === 'apply_status' && op.target === 'hit'),
         );
         log.push({
           op: e.op,
@@ -130,6 +153,7 @@ export function executeEffects(
         break;
       }
       case 'apply_status': {
+        if (e.target === 'hit') break;
         const n = ctx.applyStatus(e.status, e.seconds);
         log.push({
           op: e.op,

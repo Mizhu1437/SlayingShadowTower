@@ -65,7 +65,7 @@ export function computeLayout(): Layout {
   const vh = window.innerHeight;
 
   // UI 缩放：以 1600×900 为基准 1.0
-  const uiScale = Math.max(0.8, Math.min(1.45, vh / 900));
+  const uiScale = Math.max(0.65, Math.min(1.45, vh / 900, vw / 1100));
 
   // 底部区块按 uiScale 放大，必须先扣掉它，战场才不会被挤到视口外
   const bottomNeeded =

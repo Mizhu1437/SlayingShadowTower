@@ -11,6 +11,8 @@
  * 需要一个常驻对象来记账。放在 World 里会污染主循环。
  */
 
+import type { Enemy } from '../enemy';
+import type { HitStatus } from '../cards/effects';
 import { PlayerShots, type ShotKind } from './playerShots';
 import { LOGIC_DT } from '../loop';
 import type { Player } from '../player';
@@ -29,15 +31,25 @@ interface BurstWindow {
   pierce: number;
 }
 
-/** 单发子弹的穿透记账：槽位索引 → 剩余穿透次数 */
-const pierceLeft = new Map<number, number>();
-
 export class CardShots {
   readonly shots: PlayerShots;
   private bursts: BurstWindow[] = [];
 
   /** 每发子弹的剩余穿透次数，按槽位索引存取 */
   private readonly pierce: Int32Array;
+  private readonly targets = new Map<number, WeakSet<Enemy>>();
+  private readonly statuses = new Map<number, HitStatus[]>();
+
+  /** 一个穿透弹对同一目标只结算一次，槽位复用时清掉旧命中记录。 */
+  registerHit(index: number, enemy: Enemy): boolean {
+    const targets = this.targets.get(index);
+    if (targets?.has(enemy)) return false;
+    targets?.add(enemy);
+    for (const effect of this.statuses.get(index) ?? []) {
+      enemy.status.apply(effect.status, effect.seconds);
+    }
+    return true;
+  }
 
   constructor(capacity = 1024) {
     this.shots = new PlayerShots(capacity);
@@ -62,7 +74,8 @@ export class CardShots {
     this.shots.clear();
     this.bursts.length = 0;
     this.pierce.fill(0);
-    pierceLeft.clear();
+    this.targets.clear();
+    this.statuses.clear();
   }
 
   /**
@@ -76,6 +89,7 @@ export class CardShots {
     pierce: number,
     radius: number,
     kind: ShotKind = 'talisman',
+    onHit: HitStatus[] = [],
   ): number {
     let fired = 0;
     const spreadStep = count > 1 ? 0.12 : 0;
@@ -95,6 +109,8 @@ export class CardShots {
       );
       if (idx < 0) break;
       this.pierce[idx] = pierce;
+      this.targets.set(idx, new WeakSet());
+      this.statuses.set(idx, onHit);
       fired++;
     }
     return fired;
@@ -164,6 +180,9 @@ export class CardShots {
       );
       if (idx < 0) break;
       this.pierce[idx] = b.pierce;
+      this.statuses.delete(idx);
+      if (b.pierce > 0) this.targets.set(idx, new WeakSet());
+      else this.targets.delete(idx);
     }
   }
 

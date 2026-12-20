@@ -22,7 +22,6 @@ import {
   type DifficultyId,
 } from './difficulty';
 import { BulletField } from './danmaku/bulletField';
-import { SpatialGrid } from './danmaku/spatialGrid';
 import { Rng, derive } from './rng';
 import { LOGIC_DT } from './loop';
 import { GameFlow, type GamePhase } from './flow';
@@ -35,7 +34,7 @@ import {
   getCharacter,
   type CharacterDef,
 } from './character';
-import { executeEffects, type EffectContext } from './cards/effects';
+import { executeEffects, resolveEffects, type EffectContext } from './cards/effects';
 import { WaveRunner } from './stage/waveRunner';
 import { generateStage } from './stage/generator';
 import { ENEMY_POOL } from './stage/enemies';
@@ -149,7 +148,7 @@ export class World {
   readonly cardShots: CardShots;
   readonly enemyBullets: BulletField;
   readonly enemies: Enemy[] = [];
-  readonly rng: Rng;
+  rng: Rng;
 
   /** 自机是否处于低速等状态，供渲染层读 */
   input: InputState = { dx: 0, dy: 0, focus: false };
@@ -202,10 +201,8 @@ export class World {
   actsCleared = 0;
 
   /** 本次运行使用的种子（供复现） */
-  readonly seed: number;
+  seed: number;
 
-  private shotGrid: SpatialGrid;
-  private queryBuf = new Int32Array(512);
   private pendingSpawns: SpawnRequest[] = [];
   private elapsed = 0;
 
@@ -216,14 +213,14 @@ export class World {
     this.player = new Player(FIELD_W / 2, FIELD_H * 0.82, this.character.player);
     this.cardShots = new CardShots(1024);
     this.enemyBullets = new BulletField(4096);
-    this.shotGrid = new SpatialGrid(FIELD_W, FIELD_H, 32, 256);
-    // 每局独立的 Rng 派生，保证洗牌顺序可复现且不影响波次生成
-    this.deck = new Deck(
-      new Rng(derive(cfg.seed, 'cards')),
-      this.character.deck.length > 0
-        ? this.character.deck.map((c) => ({ ...c }))
-        : createStarterDeck(),
-    );
+    this.deck = this.createDeck();
+    this.refreshFromPassives();
+  }
+
+  private createDeck(): Deck {
+    const cards = this.character.deck;
+    return new Deck(new Rng(derive(this.seed, 'cards')),
+      cards.length ? cards.map(c => ({ ...c })) : createStarterDeck());
   }
 
   /**
@@ -235,10 +232,8 @@ export class World {
   setCharacter(id: string): void {
     this.character = getCharacter(id);
     this.player = new Player(FIELD_W / 2, FIELD_H * 0.82, this.character.player);
-    this.deck = new Deck(
-      new Rng(derive(this.seed, 'cards')),
-      this.character.deck.map((c) => ({ ...c })),
-    );
+    this.deck = this.createDeck();
+    this.refreshFromPassives();
   }
 
   get bounds() {
@@ -258,6 +253,7 @@ export class World {
    */
   refreshFromPassives(): void {
     this.cardPower = this.deck.resolveCardPower();
+    this.cardPower.damageMul *= this.character.damageMul;
     this.spell.def = this.deck.resolveSpell();
   }
 
@@ -357,10 +353,7 @@ export class World {
 
       const burnDmg = e.status.step(LOGIC_DT, e.maxHp);
       if (burnDmg > 0) {
-        e.hp = Math.max(0, e.hp - burnDmg);
-        if (e.hp <= 0 && !e.dead) {
-          e.dead = true;
-          e.fadeOut = 0.25;
+        if (e.damage(burnDmg)) {
           this.onEnemyKilled(e);
         }
       }
@@ -579,6 +572,8 @@ export class World {
   buildRunStats(outcome: 'cleared' | 'gaveup'): RunStats {
     return {
       outcome,
+      characterName: this.character.name,
+      seed: this.seed,
       difficulty: this.difficulty,
       score: this.score,
       kills: this.kills,
@@ -591,7 +586,7 @@ export class World {
       totalActs: World.TOTAL_ACTS,
       elapsedSeconds: this.elapsed,
       continues: this.flow.continueCount,
-      deckSize: this.deck.pile.allCards().length,
+      deckSize: this.deck.pile.totalCards + this.deck.passives.length,
       passiveCount: this.deck.passives.length,
     };
   }
@@ -608,7 +603,7 @@ export class World {
 
     this.shopAfterMidway = midway;
 
-    this.actsCleared = this.currentAct + 1;
+    if (!midway) this.actsCleared = this.currentAct + 1;
     this.shop.roll(
       this.seed,
       this.currentAct,
@@ -623,7 +618,7 @@ export class World {
    * 已是最后一幕时返回 false（应当走通关流程）。
    */
   leaveShopAndAdvance(): boolean {
-    if (!this.flow.leaveShop()) return false;
+    if (this.pendingRemoveCard || !this.flow.leaveShop()) return false;
 
     // 第四幕的中途商店：恢复波次，继续打关底BOSS
     if (this.shopAfterMidway) {
@@ -647,6 +642,7 @@ export class World {
    * 成功时扣除蜃銭并生效。
    */
   buyShopItem(index: number): { ok: boolean; reason?: string } {
+    if (!this.flow.inShop || this.pendingRemoveCard) return { ok: false, reason: 'not_available' };
     const item = this.shop.state.items[index];
     if (!item) return { ok: false, reason: 'no_item' };
 
@@ -656,6 +652,9 @@ export class World {
       return { ok: false, reason: 'passive_slots_full' };
     }
 
+    if (item.kind === 'restore_spell' && this.spell.cards >= this.spell.cardsLimit) {
+      return { ok: false, reason: 'spell_full' };
+    }
     const r = this.shop.buy(index, this.coins);
     if (!r.ok) return { ok: false, reason: r.reason };
 
@@ -696,9 +695,12 @@ export class World {
    * 只有 pendingRemoveCard 为真时才有效。
    */
   completeRemoveCard(cardId: string): boolean {
-    if (!this.pendingRemoveCard) return false;
+    if (!this.flow.inShop || !this.pendingRemoveCard) return false;
     const ok = this.deck.pile.removeCardById(cardId);
-    if (ok) this.pendingRemoveCard = false;
+    if (ok) {
+      this.pendingRemoveCard = false;
+      this.deck.clampSelection();
+    }
     return ok;
   }
 
@@ -721,6 +723,10 @@ export class World {
   /** 本次商店是否是第四幕的中途商店（道中BOSS 后） */
   shopAfterMidway = false;
 
+  cardCost(baseCost: number): number {
+    return Math.max(0, Math.round((baseCost - this.cardPower.energyDiscount) * 10) / 10);
+  }
+
   // ─────────────────────────────────────────────
   // 卡牌效果
   // ─────────────────────────────────────────────
@@ -738,7 +744,7 @@ export class World {
 
     // 被动卡提供能量优惠
     const baseCost = card.energy ?? 0;
-    const cost = Math.max(0, baseCost - this.cardPower.energyDiscount);
+    const cost = this.cardCost(baseCost);
     if (!this.deck.energy.canPay(cost)) return false;
 
     // 先从手牌移除，成功后才扣能量（避免"扣了费却没出牌"）
@@ -752,12 +758,7 @@ export class World {
 
     this.lastEffectLog = [];
     if (played.effects) {
-      // 被动卡加成：伤害类效果按 damageMul 放大
-      const boosted = played.effects.map((e) =>
-        e.op === 'damage_all'
-          ? { ...e, value: Math.round(e.value * this.cardPower.damageMul) }
-          : e,
-      );
+      const boosted = resolveEffects(played.effects, this.player.lives, this.cardPower.damageMul);
       const ctx = this.buildEffectContext();
       executeEffects(boosted, ctx, this.lastEffectLog);
       this.lastCardDamageMul = this.cardPower.damageMul;
@@ -789,6 +790,7 @@ export class World {
         self.clearNearbyBullets(self.player.x, self.player.y, radius);
         return before - self.enemyBullets.aliveCount;
       },
+      healLife: (n) => { self.player.lives += n; },
       gainEnergy: (v: number) => self.deck.energy.gain(v),
       gainCoin: (v: number) => { self.coins += v; return v; },
       restoreSpell: (v: number) => {
@@ -804,9 +806,9 @@ export class World {
         self.bulletSlowLeft = Math.max(self.bulletSlowLeft, s);
         self.bulletSlowFactor = Math.min(self.bulletSlowFactor, f);
       },
-      firePierce: (count, damage, speed, pierce, radius, kind) =>
+      firePierce: (count, damage, speed, pierce, radius, kind, onHit) =>
         self.cardShots.firePierce(
-          self.player, count, damage, speed, pierce, radius, kind,
+          self.player, count, damage, speed, pierce, radius, kind, onHit,
         ),
       startBurst: (duration, interval, count, damage, speed, pierce) =>
         self.cardShots.startBurst(duration, interval, count, damage, speed, pierce),
@@ -852,13 +854,7 @@ export class World {
       this.missProtectLeft = Math.max(0, this.missProtectLeft - LOGIC_DT);
     }
 
-    // 敌弹减速计时
-    if (this.bulletSlowLeft > 0) {
-      this.bulletSlowLeft = Math.max(0, this.bulletSlowLeft - LOGIC_DT);
-      if (this.bulletSlowLeft === 0) this.bulletSlowFactor = 1;
-    }
-
-    // 0. 符卡系统（决死倒计时、无敌、冻结）
+    // 推进符卡与决死计时
     const deathbombResult = this.spell.step(LOGIC_DT);
     const req = this.spell.consumeRequests();
 
@@ -919,16 +915,37 @@ export class World {
     this.resolveShotHits();
 
     // 7. 敌弹推进
-    this.enemyBullets.integrate(LOGIC_DT);
+    this.enemyBullets.integrate(LOGIC_DT * this.bulletSlowFactor);
 
     // 8. 敌弹 vs 自机
     this.resolvePlayerHits();
+    if (this.bulletSlowLeft > 0) {
+      this.bulletSlowLeft = Math.max(0, this.bulletSlowLeft - LOGIC_DT);
+      if (this.bulletSlowLeft < 1e-9) this.bulletSlowFactor = 1;
+    }
 
     // 8.5 蜃銭掉落物：飘动、吸引、拾取
     this.stepCoinDrops();
 
     // 9. 清理已消散的敌人
     this.cleanupEnemies();
+    this.advanceAfterWave();
+  }
+
+  /** 所有入口共用同一条推进路径，第四幕只在决战前开店。 */
+  private advanceAfterWave(): void {
+    if (this.phase !== 'playing' || (!this.actCleared && !this.waves.isPausedMidway)) return;
+    // 最后一击产生的掉落仍在拾取延迟中，切场时统一结清。
+    for (const coin of this.coinDrops) if (!coin.collected) this.coins += coin.amount;
+    this.coinDrops.length = 0;
+    this.enemyBullets.clear();
+    this.cardShots.clear();
+    if (this.actCleared && this.currentAct === World.TOTAL_ACTS - 1) {
+      this.actsCleared = World.TOTAL_ACTS;
+      this.flow.onCleared();
+    } else {
+      this.enterShop();
+    }
   }
 
   /** 自机子弹打敌人 */
@@ -951,14 +968,14 @@ export class World {
         const rr = e.radius + s.radius[i]!;
         if (dx * dx + dy * dy > rr * rr) continue;
 
+        if (!this.cardShots.registerHit(i, e)) continue;
         if (e.damage(this.cardShots.shots.damage[i]!)) {
           this.onEnemyKilled(e);
         }
 
         // 穿透：还有剩余次数就继续飞，否则消失
         if (!this.cardShots.consumePierce(i)) {
-          s.state[i] = 0;
-          s.aliveCount--;
+          s.kill(i);
           break;
         }
         // 还能穿透时，继续对下一个敌人判定（不 break）
@@ -987,14 +1004,8 @@ export class World {
     const pr = this.player.cfg.hitRadius;
 
     // 先重建网格，只查自机附近 3×3 格
-    this.shotGrid.rebuild(
-      this.enemyBullets.x, this.enemyBullets.y,
-      this.enemyBullets.state, this.enemyBullets.scanLimit,
-    );
-    const n = this.shotGrid.queryNeighbors(px, py, this.queryBuf);
-
-    for (let k = 0; k < n; k++) {
-      const j = this.queryBuf[k]!;
+    // 每帧只查一个自机。顺序扫描无需建网格，也不受邻域缓冲区容量限制。
+    for (let j = 0; j < this.enemyBullets.scanLimit; j++) {
       if (this.enemyBullets.state[j] !== 1) continue;
 
       const dx = px - this.enemyBullets.x[j]!;
@@ -1158,7 +1169,7 @@ export class World {
       MISS_CONFIG.maxCoinDrops,
       Math.max(1, Math.round(totalAmount / 6)),
     );
-    const per = Math.max(1, Math.floor(totalAmount / n));
+    const per = Math.floor(totalAmount / n);
 
     for (let i = 0; i < n; i++) {
       // 以撞弹点为中心的圆形散开
@@ -1167,7 +1178,7 @@ export class World {
       this.coinDrops.push({
         x: x + Math.cos(angle) * dist,
         y: y + Math.sin(angle) * dist,
-        amount: per,
+        amount: per + (i < totalAmount % n ? 1 : 0),
         // 纯竖直下落：无竖直初速度，也无横向速度。
         // 位置上的散开由下面的 x 偏移决定，不靠速度实现。
         vx: 0,
@@ -1414,8 +1425,21 @@ export class World {
    * 否则上一局在商店买到的卡、装上的被动会带到新一局，
    * 玩家点"再来一局"却发现卡组已经被上一局污染了。
    */
-  reset(): void {
-    this.player = new Player(FIELD_W / 2, FIELD_H * 0.82, this.character.player);
+  reset(seed = this.seed, characterId = this.character.id): void {
+    this.seed = seed;
+    this.rng = new Rng(seed);
+    this.waves.reset();
+    this.shop.reset();
+    this.spell.reset();
+    this.debug.reset();
+    this.missProtectLeft = this.bulletSlowLeft = 0;
+    this.bulletSlowFactor = this.lastCardDamageMul = 1;
+    this.shopAfterMidway = this.pendingRemoveCard = this.inBossSpell = false;
+    this.playerHitThisStep = this.bombFlashThisStep = false;
+    this.lastEffectLog = [];
+    this.lastStageError = '';
+    this.input = { dx: 0, dy: 0, focus: false };
+    this.setCharacter(characterId);
     this.cardShots.clear();
     this.enemyBullets.clear();
     this.coinDrops.length = 0;
@@ -1427,12 +1451,6 @@ export class World {
     this.elapsed = 0;
     this.actsCleared = 0;
     this.currentAct = 0;
-
-    // 卡组回到该机体的初始配置（清掉上一局买的卡与被动）
-    this.deck = new Deck(
-      new Rng(derive(this.seed, 'cards')),
-      this.character.deck.map((c) => ({ ...c })),
-    );
 
     this.flow.reset();
   }

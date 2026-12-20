@@ -1,7 +1,8 @@
+import { cardArt } from './cardArt';
 /**
- * 左下角被动符卡区。
+ * 左下角被动符片区。
  *
- * 按需求：默认 2 个槽，代表被动符卡上限。
+ * 按需求：默认 2 个槽，代表被动符片上限。
  *   空槽   —— 虚位（虚线框），告诉玩家还能再装几张
  *   已装备 —— 卡图缩略 + 名称
  *
@@ -22,7 +23,7 @@ export class PassiveSlotsUI {
     this.root = document.createElement('div');
     this.root.id = 'passive-slots';
     this.root.innerHTML = `
-      <div class="ps-title" id="ps-title">被动符卡</div>
+      <div class="ps-title" id="ps-title">被动符片</div>
       <div class="ps-row" id="ps-row"></div>
     `;
     host.appendChild(this.root);
@@ -42,7 +43,7 @@ export class PassiveSlotsUI {
     if (sig === this.lastSig) return;
     this.lastSig = sig;
 
-    this.titleEl.textContent = `被动符卡 ${passives.length}/${slots}`;
+    this.titleEl.textContent = `被动符片 ${passives.length}/${slots}`;
 
     this.slotsEl.innerHTML = '';
 
@@ -53,7 +54,7 @@ export class PassiveSlotsUI {
       if (card) {
         el.className = 'ps-slot filled';
         // 卡图 id 与文件名一致（p_sharp → p_sharp.png）
-        const artSrc = `./art/cards/${card.id}.png`;
+        const artSrc = cardArt(card.id);
         el.innerHTML = `
           <img src="${artSrc}" alt="" onerror="this.style.display='none'" />
           <div class="ps-name">${escapeHtml(card.name)}</div>

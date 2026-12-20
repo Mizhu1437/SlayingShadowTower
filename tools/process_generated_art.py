@@ -8,13 +8,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "vibe_images"
 OUT = ROOT / "public" / "art"
 
-# 只处理自机像素绘。
-#
-# 敌人不使用像素图 —— 战场上由代码用几何图形直接绘制，
-# 这样体型与碰撞半径能严格对应，且颜色可随状态实时变化。
-SPRITES = {
-    "pixel_player": ("pixel_player_source_1794973783438_3977ae0b.png", 48),
-}
+# 自机像素绘改由 tools/build_player_sprite.py 单独处理（源图是品红底，
+# 需要另一套抠图规则），这里不再重复处理，避免旧源图覆盖成品。
+SPRITES: dict[str, tuple[str, int]] = {}
 
 # (源文件, 目标尺寸, 横向偏移, 是否镜像)
 #
@@ -23,21 +19,24 @@ SPRITES = {
 #   自机 —— 必须朝右，望向画面中央（敌人那边）
 #   敌人 —— 必须朝左，望向画面中央（自机那边）
 #
-# 源图朝哪边，就用这个开关扳回来。判断以作者的肉眼为准，
-# 不靠看图猜 —— 首版曾把三张全部读反，改完反而全错。
-# 2026-11-24 实测复核：三张成品的朝向全部反了，全部镜像。
-#
-# 判断依据是**成品图**而不是源图 —— 上一版按源图判断，结果全错。
-#   妹红：脸朝左  → 要朝右 → 翻转
-#   千亦：脸朝右  → 要朝左 → 翻转
-#   贝子：脸朝右  → 要朝左 → 翻转
+# 源图朝哪边，就用这个开关扳回来。判断以作者的肉眼为准。
+# 2026-12-15 换低多面体卡通稿后复核：
+#   妹红（叉腰不耐烦）：脸朝右 → 不翻
+#   千亦：脸朝左 → 不翻
+#   贝子：脸朝左 → 不翻
 PORTRAITS = {
-    # 成品朝左 → 翻成朝右
-    "chara/chara_mokou.png": ("chara_mokou_source_1794973709007_f34d94e4.png", (600, 900), 0, True),
-    # 成品朝右 → 翻成朝左
-    "enemy/enemy_chiyi.png": ("enemy_chiyi_source_1794973729294_547468c2.png", (700, 1000), 20, True),
-    # 成品朝右 → 翻成朝左
-    "enemy/enemy_beizi.png": ("enemy_beizi_source_1794973753571_bfe21cc3.png", (700, 1000), -20, False),
+    "chara/chara_mokou.png": (
+        "mokou-lowpoly-cartoon-clean-hand-on-hip-impatient_1797303249829_8faad265.png",
+        (600, 900), 0, False,
+    ),
+    "enemy/enemy_chiyi.png": (
+        "tenkyuu-chimata-cartoon-v3_1797303456715_33efe8a3.png",
+        (700, 1000), 0, False,
+    ),
+    "enemy/enemy_beizi.png": (
+        "watari-beizi-cartoon-portrait-v3_1797303617586_ecb400d3.png",
+        (700, 1000), 0, False,
+    ),
 }
 
 
@@ -65,10 +64,20 @@ def white_background_alpha(im: Image.Image, soft: bool) -> Image.Image:
 
 
 def crop_alpha(im: Image.Image, threshold: int = 8) -> Image.Image:
-    bbox = im.getchannel("A").point(lambda a: 255 if a > threshold else 0).getbbox()
-    if not bbox:
+    """按最大的一块不透明区域裁切。
+
+    直接取 alpha 的 bbox 会被零星近白噪点带偏：千亦那张白底里残留了
+    十来个 244~249 的像素，bbox 从 781×977 被拉到 1230×1024，
+    人物缩进画布后只剩一半大小。按主连通域裁切不受这些噪点影响。
+    """
+    solid = np.asarray(im.getchannel("A")) > threshold
+    lab, n = ndimage.label(solid)
+    if n == 0:
         raise ValueError("No foreground found")
-    return im.crop(bbox)
+    sizes = ndimage.sum(solid, lab, index=np.arange(1, n + 1))
+    main = int(np.argmax(sizes)) + 1
+    ys, xs = np.where(lab == main)
+    return im.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
 
 
 def process_sprite(source: Path, target: int) -> Image.Image:
@@ -105,7 +114,7 @@ def process_portrait(source: Path, size: tuple[int, int], x_shift: int,
 
 
 def process_title() -> Image.Image:
-    im = Image.open(SOURCE / "title_bg_source_1794973770437_571e5b1d.png").convert("RGB")
+    im = Image.open(SOURCE / "title_bg_dark_tower_v2_1797316673720_c47363a4.png").convert("RGB")
     w, _ = im.size
     cropped = im.crop((0, 0, w, 960))
     target_ratio = 16 / 9
@@ -146,7 +155,7 @@ def main() -> None:
             print(f"[skip] 缺少源图：{filename}")
             continue
         process_portrait(source, size, shift, flip).save(OUT / relative)
-    title_source = SOURCE / "title_bg_source_1794973770437_571e5b1d.png"
+    title_source = SOURCE / "title_bg_dark_tower_v2_1797316673720_c47363a4.png"
     if title_source.exists():
         process_title().save(OUT / "ui" / "title_bg.png")
     if processed:

@@ -1,3 +1,4 @@
+import { cardArt } from './cardArt';
 /**
  * 游戏外流程界面：标题 → 难度 → 机体 → 对局 → 结算。
  *
@@ -17,7 +18,8 @@ import {
   type DifficultyId,
 } from '../core/difficulty';
 import { CHARACTERS, type CharacterDef } from '../core/character';
-import { ACTIVE_POOL, PASSIVE_POOL } from '../core/cards/library';
+import { ALL_CARDS } from '../core/cards/library';
+import { sfx } from './audio';
 import type { RunStats } from '../core/runStats';
 import { formatDuration, gradeOf } from '../core/runStats';
 import { menuCursor, type MenuItem } from './menuCursor';
@@ -94,7 +96,6 @@ export class MenuUI {
       ['Codex', '百科大全', () => this.show('library')],
       ['Manual', '手册', () => this.show('manual')],
       ['Option', '选项', () => this.show('options')],
-      ['Quit', '退出', () => this.show('title')],
     ];
 
     el.innerHTML = `
@@ -104,6 +105,8 @@ export class MenuUI {
           <div class="t-en">〜 Formless Barrage 〜</div>
         </div>
         <div class="t-menu" id="t-menu"></div>
+        <div class="keys">↑ ↓ 选择　 Z 确认　 X 返回</div>
+        <div class="credit">本作品是东方 Project 的二次创作。</div>
       </div>
     `;
 
@@ -188,7 +191,7 @@ export class MenuUI {
     this.menuBindings.set('difficulty', () => {
       const items: MenuItem[] = [{
         el: el.querySelector<HTMLElement>('.d-center')!,
-        onConfirm: () => this.show('character'),
+        onConfirm: () => { if (!sliding) this.show('character'); },
         onAdjust: step,
       }];
       menuCursor.bind(items, {
@@ -224,9 +227,9 @@ export class MenuUI {
       easy: '适合没接触过 STG 的玩家',
       normal: '非常标准的体验',
       hard: '颇具挑战的尝试',
-      lunatic: '基米精神搞里头',
+      lunatic: '高密度弹幕，补给更加稀缺',
     };
-    this.diffEl.querySelector('#d-foot')!.textContent = `—— ${tips[this.difficulty]} ——`;
+    this.diffEl.querySelector('#d-foot')!.textContent = `${tips[this.difficulty]}　 ·　 ← → 切换　 Z 确认`;
   }
 
   // ─────────────────────────────────────────────
@@ -236,94 +239,62 @@ export class MenuUI {
     const el = document.createElement('div');
     el.className = 'sc sc-char';
     el.innerHTML = `
-      <div class="c-head"><span class="c-title">少 女 选 择</span></div>
+      <div class="c-head"><span class="c-title">机体选择</span></div>
       <div class="c-body">
-        <div class="c-side">
-          <div class="c-box">
-            <div class="c-box-title">机体效果</div>
-            <div class="c-box-body" id="c-slots"></div>
-          </div>
-          <div class="c-box">
-            <div class="c-box-title">特殊符卡</div>
-            <div class="c-box-body" id="c-spell"></div>
-          </div>
-        </div>
         <div class="c-portrait" id="c-portrait"></div>
         <div class="c-info" id="c-info"></div>
       </div>
       <div class="c-foot" id="c-foot"></div>
     `;
-
     this.menuBindings.set('character', () => {
-      menuCursor.bind(
-        [{
-          el: el.querySelector<HTMLElement>('.c-portrait')!,
-          onConfirm: () => {
-            this.show('none');
-            this.onStart({ difficulty: this.difficulty, characterId: this.characterId });
-          },
-        }],
-        { onCancel: () => this.show('difficulty') },
-      );
+      menuCursor.bind([{
+        el: this.charEl.querySelector<HTMLElement>('#c-portrait')!,
+        onAdjust: dir => {
+          const index = CHARACTERS.findIndex(c => c.id === this.characterId);
+          this.characterId = CHARACTERS[(index + dir + CHARACTERS.length) % CHARACTERS.length]!.id;
+          this.renderCharacter();
+        },
+        onConfirm: () => {
+          this.show('none');
+          this.onStart(this.currentPick);
+        },
+      }], { onCancel: () => this.show('difficulty') });
     });
-
     return el;
   }
 
-  /** 渲染机体信息 */
   private renderCharacter(): void {
-    const c: CharacterDef =
-      CHARACTERS.find((x) => x.id === this.characterId) ?? CHARACTERS[0]!;
-
-    // 左侧：初始卡组缩略
-    const slots = this.charEl.querySelector('#c-slots')!;
-    slots.innerHTML = c.deck.slice(0, 6).map((card) => `
-      <div class="c-slot" title="${card.name}">
-        <img src="./art/cards/${card.id.replace(/_\d+$/, '')}.png"
-             alt="${card.name}" onerror="this.style.display='none'" />
-      </div>
-    `).join('');
-
-    // 左侧：特殊符卡
-    const spell = this.charEl.querySelector('#c-spell')!;
-    spell.innerHTML = `
-      <img class="c-spell-img" src="./art/cards/houyokutenshou.png"
-           alt="不死「火鸟 -凤翼天翔-」" onerror="this.style.display='none'" />
-    `;
-
-    // 中间：立绘 + 名字
-    this.charEl.querySelector('#c-portrait')!.innerHTML = `
-      <img src="./art/chara/chara_mokou.png" alt="${c.name}"
-           onerror="this.style.display='none'" />
-      <div class="c-name">
-        <div class="c-name-cn">${c.name}</div>
-        <div class="c-name-title">${c.title}</div>
-        <div class="c-name-en">${c.nameEn}</div>
-      </div>
-    `;
-
-    // 右侧：属性表
-    const stats: Array<[string, string]> = [
-      ['移动速度', `${c.player.speedHigh} / ${c.player.speedLow}`],
-      ['初始卡组', `${c.deck.length} 张`],
-      ['残机', String(c.player.lives)],
-      ['判定半径', `${c.player.hitRadius}`],
-      ['受击无敌', `${c.player.invulnTime} 秒`],
+    const c: CharacterDef = CHARACTERS.find(x => x.id === this.characterId) ?? CHARACTERS[0]!;
+    this.charEl.style.setProperty('--accent', c.accent);
+    const portrait = this.charEl.querySelector('#c-portrait')!;
+    portrait.innerHTML = `
+      <img src="./art/chara/chara_mokou.png" alt="藤原妹红" />
+      <div class="c-name"><div class="c-name-cn">${c.name}</div>
+      <div class="c-name-title">${c.title}</div></div>`;
+    const rows: [string, number, number][] = [
+      ['移动速度', c.player.speedHigh, 400], ['低速移动', c.player.speedLow, 180],
+      ['判定半径', c.player.hitRadius, 4], ['直伤倍率', c.damageMul, 1.3],
     ];
+    const counts = new Map<string, number>();
+    for (const card of c.deck) {
+      const id = card.id.replace(/_\d+$/, '');
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
     this.charEl.querySelector('#c-info')!.innerHTML = `
-      <div class="c-bio">${c.bio.replace(/\n/g, '<br>')}</div>
-      <div class="c-stats">
-        ${stats.map(([k, v]) => `<div class="c-stat"><span class="c-k">${k}</span><span class="c-v">${v}</span></div>`).join('')}
-      </div>
-      <div class="c-shot">${c.shotTypes.map((s) => `<div><b>${s.name}</b> ${s.desc}</div>`).join('')}</div>
-    `;
-
-    this.charEl.querySelector('#c-foot')!.innerHTML =
-      `<span class="c-pick">难度 <b>${DIFFICULTIES[this.difficulty].name}</b></span>` +
-      `<span class="c-key">Z 开始　X 返回</span>`;
+      <div class="c-roster">${CHARACTERS.map(ch =>
+        `<span class="${ch.id === c.id ? 'chosen' : ''}">${ch.name}</span>`).join('')}</div>
+      <div class="c-bio">${c.bio}</div>
+      <div class="c-stats">${rows.map(([label, value, max]) => `
+        <div class="c-stat"><span>${label}</span><i><b style="width:${100 * value / max}%"></b></i>
+        <strong>${label === '直伤倍率' ? '×' : ''}${value}</strong></div>`).join('')}</div>
+      <div class="c-deck-title">初始牌组　·　${c.deck.length}张</div>
+      <div class="c-deck">${[...counts].map(([id, n]) =>
+        `<span><img src="${cardArt(id)}" alt="">× ${n}</span>`).join('')}</div>
+      <div class="c-note">${c.id === 'mokou' ? 'C 切换手牌，Z 打出选中牌。' : '试验机暂用妹红的立绘、战斗贴图与牌组。'}</div>`;
+    this.charEl.querySelector('#c-foot')!.textContent =
+      `${DIFFICULTIES[this.difficulty].name}　 ·　 ← → 切换机体　 Z 出发　 X 返回`;
   }
 
-  // ─────────────────────────────────────────────
   // ④ 百科大全（卡牌一览）
   // ─────────────────────────────────────────────
   private buildLibrary(): HTMLElement {
@@ -338,7 +309,7 @@ export class MenuUI {
       <div class="l-foot">↑↓ 浏览　X 返回</div>
     `;
 
-    const cards = [...ACTIVE_POOL, ...PASSIVE_POOL];
+    const cards = [...new Map(ALL_CARDS.map(c => [c.id.replace(/_\d+$/, ''), c])).values()];
 
     this.menuBindings.set('library', () => {
       const list = el.querySelector('#l-list')!;
@@ -350,7 +321,7 @@ export class MenuUI {
         row.className = 'l-item';
         row.innerHTML = `
           <span class="card-art sm" data-name="${c.name}">
-            <img src="./art/cards/${c.id.replace(/_\d+$/, '')}.png" alt=""
+            <img src="${cardArt(c.id)}" alt=""
                  onerror="this.parentNode.classList.add('missing')" />
           </span>
           <div class="l-item-text">
@@ -368,7 +339,7 @@ export class MenuUI {
         el.querySelector('#l-detail')!.innerHTML = `
           <div class="l-d-big">
             <span class="card-art" data-name="${c.name}">
-              <img src="./art/cards/${c.id.replace(/_\d+$/, '')}.png" alt=""
+              <img src="${cardArt(c.id)}" alt=""
                    onerror="this.parentNode.classList.add('missing')" />
             </span>
           </div>
@@ -400,11 +371,11 @@ export class MenuUI {
         <div class="m-sec">
           <div class="m-sec-title">操作</div>
           <div class="m-keys">
-            <div><kbd>方向键</kbd> 移动</div>
+            <div><kbd>方向键 / WASD</kbd> 移动</div>
             <div><kbd>Shift</kbd> 低速 / 显示判定点</div>
             <div><kbd>Z</kbd> 打出选中的卡</div>
             <div><kbd>X</kbd> 释放符卡（清屏）</div>
-            <div><kbd>A</kbd> / <kbd>S</kbd> 切换选中的卡</div>
+            <div><kbd>C</kbd> 切换选中的卡</div>
             <div><kbd>E</kbd> / <kbd>Q</kbd> 查看抽牌堆 / 弃牌堆</div>
             <div><kbd>Tab</kbd> 卡组总览</div>
             <div><kbd>Esc</kbd> 暂停</div>
@@ -413,8 +384,8 @@ export class MenuUI {
         <div class="m-sec">
           <div class="m-sec-title">规则</div>
           <div class="m-rules">
-            自机没有自动射击，全部伤害来自卡牌。<br>
-            手牌上限 6 张，每 5 秒抽 1 张；手牌溢出时暂停抽牌。<br>
+            自机没有自动射击。Z 出牌攻击，X 消耗符卡清屏并造成伤害。<br>
+            手牌上限 6 张，每 5 秒抽 1 张；满手再抽1张时弃掉手牌，重抽4张并暂停抽牌15秒。<br>
             能量上限 3，每 5 秒回复 1 点。<br>
             中弹后先进入决死窗口，按 X 可消耗符卡救场。<br>
             残机耗尽可续关，但成绩会记入续关次数。
@@ -445,7 +416,7 @@ export class MenuUI {
         <div class="o-row focused"><span class="o-k">显示判定点</span><span class="o-v">按住 Shift 时</span></div>
         <div class="o-row"><span class="o-k">鼠标指针</span><span class="o-v">已隐藏（纯键盘操作）</span></div>
         <div class="o-row"><span class="o-k">画面比例</span><span class="o-v">16 : 9</span></div>
-        <div class="o-note">更多选项（音量、按键重映射）待接入音频系统后再补。</div>
+        <div class="o-note"><span id="sound-state"></span>　按 M 切换音效</div>
       </div>
       <div class="o-foot">X 返回</div>
     `;
@@ -548,6 +519,7 @@ export class MenuUI {
       node.classList.toggle('hidden', k !== screen);
     }
 
+    if (screen === 'options') sfx.syncLabel();
     if (screen === 'difficulty') this.syncDifficulty();
     if (screen === 'character') this.renderCharacter();
 
@@ -566,6 +538,8 @@ export class MenuUI {
       stats.score.toLocaleString('en-US');
 
     const rows: Array<[string, string]> = [
+      ['机体', stats.characterName ?? '—'],
+      ['种子', String(stats.seed ?? '—')],
       ['难度', stats.difficulty.name],
       ['到达', `第 ${stats.actReached} / ${stats.totalActs} 幕`],
       ['用时', formatDuration(stats.elapsedSeconds)],

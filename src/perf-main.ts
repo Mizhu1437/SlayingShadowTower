@@ -104,7 +104,7 @@ async function main() {
   // ---------- 空间哈希 ----------
   const cellSize = 32;
   const grid = new SpatialGrid(W, H, cellSize, 4096);
-  const queryBuf = new Int32Array(512);
+  const queryBuf = new Int32Array(4096);
 
   // ---------- 计时 ----------
   const logicTimer = new FrameTimer(600);

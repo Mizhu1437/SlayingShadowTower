@@ -1,0 +1,26 @@
+# 仓库内一律使用 LF。
+#
+# 为什么需要这个文件：
+#   2026-12-11 之前仓库没有 .gitattributes，core.autocrlf 也没设置，
+#   于是索引里 29 个文件以 CRLF 存储、其余以 LF 存储（同一仓库两种行尾）。
+#   任何工具把其中一个 CRLF 文件另存成 LF，git diff 就会显示"整文件重写"——
+#   PROGRESS.md 曾出现 920 行全改、实际内容只改 9 行的情况。
+#
+# 一次性规范化（只需做一次，之后 diff 只显示真实改动）：
+#   git add .gitattributes && git add --renormalize .
+#   验证：git diff --cached --ignore-cr-at-eol --stat   # 应为空
+#
+# eol=lf 同时规定检出时写 LF，避免行尾随机器或编辑器设置漂移。
+* text=auto eol=lf
+
+# 二进制：不做任何行尾转换，也不参与 diff / merge。
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.pyc binary

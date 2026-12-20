@@ -1372,7 +1372,7 @@
       content: '';
       position: absolute;
       inset: 0;
-      background: url('./art/ui/menu_pattern.png') center / cover no-repeat;
+      background: url('/art/ui/menu_pattern.png') center / cover no-repeat;
       opacity: 0.5;
       pointer-events: none;
     }
@@ -1402,7 +1402,7 @@
           rgba(4, 6, 12, 0.18) 0%,
           rgba(4, 6, 12, 0.72) 62%,
           rgba(4, 6, 12, 0.92) 100%),
-        url('./art/ui/title_bg.png') center / cover no-repeat,
+        url('/art/ui/title_bg.png') center / cover no-repeat,
         #04060c;
     }
     .t-wrap {
@@ -1789,7 +1789,7 @@
      * 直接留空会是一个黑洞，很难看；这里改成显示卡名 +
      * 一层暗色斜纹，既表明"图还没画"，也不会破坏版式。
      */
-    .card-art {
+    .sc-lib .card-art {
       display: block;
       position: relative;
       width: 100%;
@@ -2341,7 +2341,7 @@
           rgba(3, 5, 10, 0.97) 0%,
           rgba(4, 7, 14, 0.82) 55%,
           rgba(6, 10, 20, 0.62) 100%),
-        url('./art/ui/menu_pattern.png') center / cover no-repeat;
+        url('/art/ui/menu_pattern.png') center / cover no-repeat;
       background-blend-mode: normal;
       border-right: 1px solid rgba(122, 150, 200, 0.14);
     }
@@ -2351,7 +2351,7 @@
           rgba(3, 5, 10, 0.97) 0%,
           rgba(4, 7, 14, 0.82) 55%,
           rgba(6, 10, 20, 0.62) 100%),
-        url('./art/ui/menu_pattern.png') center / cover no-repeat;
+        url('/art/ui/menu_pattern.png') center / cover no-repeat;
       background-blend-mode: normal;
       border-right: none;
       border-left: 1px solid rgba(122, 150, 200, 0.14);
@@ -2393,6 +2393,7 @@
 
 
   </style>
+  <link rel="stylesheet" href="/src/ui/theme.css">
 </head>
 <body>
 
@@ -2438,6 +2439,7 @@
   <!-- 右侧空白区：状态，一行一组 -->
   <div id="top-status">
     <div class="ts-diff" id="ts-diff">NORMAL</div>
+    <div id="pilot"></div>
     <div class="ts-row">
       <span class="ts-label">残机</span>
       <span class="ts-stars" id="lives-row"></span>
@@ -2479,6 +2481,8 @@
   <!-- 战斗框内右上角：仅道中倒计时 10s 内或 BOSS 战显示 -->
   <div id="field-timer" class="hidden">10</div>
 
+  <aside id="card-detail"></aside>
+  <div id="run-seed"></div>
   <div id="hand-area"></div>
 
   <!-- 卡组按钮：贴在手牌数右侧 -->

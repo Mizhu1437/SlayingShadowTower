@@ -61,37 +61,25 @@ export class Emitter {
    * 推进一个逻辑步，从 (x, y) 发射。
    * 返回本步生成的子弹数。
    */
-  step(dt: number, x: number, y: number, field: BulletField): number {
-    let fired = 0;
-
-    // 主发射的冷却
-    this.cooldown -= dt;
-    if (this.cooldown <= 0) {
-      this.cooldown += 1; // 默认 1 秒一次，由外部按需重置
-      this.burst(x, y, field);
-      fired += this.spec.count;
-
-      const n = this.spec.nested;
-      if (n && n.repeat > 0) {
-        this.nestedRemain = n.repeat;
-        this.nestedCooldown = n.interval;
-        this.firedCount = 1;
-      }
-    }
-
-    // 嵌套发射
-    if (this.nestedRemain > 0) {
+  step(dt: number, x: number, y: number, field: BulletField,
+    interval = 1, fireScale = 1): number {
+    // 同一发射器只维护一组序列，避免高难度下旧序列被重置或无限叠加。
+    const n = this.spec.nested;
+    if (n && this.nestedRemain > 0) {
       this.nestedCooldown -= dt;
-      if (this.nestedCooldown <= 0) {
-        this.nestedCooldown += this.spec.nested!.interval;
-        this.burst(x, y, field);
-        fired += this.spec.count;
-        this.nestedRemain--;
-        this.firedCount++;
-      }
+      if (this.nestedCooldown > 1e-9) return 0;
+      this.nestedCooldown += n.interval;
+      this.nestedRemain--;
+      this.firedCount++;
+      return this.burst(x, y, field, fireScale);
     }
-
-    return fired;
+    this.cooldown -= dt;
+    if (this.cooldown > 1e-9) return 0;
+    this.cooldown = interval;
+    this.firedCount = 0;
+    this.nestedRemain = n?.repeat ?? 0;
+    this.nestedCooldown = n?.interval ?? 0;
+    return this.burst(x, y, field, fireScale);
   }
 
   /** 立即打出一组（不经过冷却） */

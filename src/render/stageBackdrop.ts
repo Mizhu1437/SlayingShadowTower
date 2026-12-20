@@ -93,6 +93,7 @@ export class StageBackdrop {
       new TilingSprite({ texture: t, width: FIELD_W, height: FIELD_H });
 
     this.far = make(farT);
+    this.far.tilePosition.y = (FIELD_H - farT.height) / 2;
     this.near = make(nearT);
 
     this.overlay = new Sprite(ovT);
