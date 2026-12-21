@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:visual": "node tests/e2e/visual.mjs",
     "test:e2e": "node tests/e2e/current.mjs",
     "bench": "tsx tests/bench/index.ts",
     "art": "python tools/cardart.py",

@@ -56,10 +56,11 @@ class Sfx {
     wave: Wave = 'sine',
     toFreq?: number,
     vol = 1,
+    delay = 0,
   ): void {
     if (!this.ctx || !this.master || this.muted) return;
 
-    const now = this.ctx.currentTime;
+    const now = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
 
@@ -119,6 +120,20 @@ class Sfx {
   }
 
   move(): void { this.rustle(4700, 0.08, 0.32); }
+  turnPage(): void {
+    this.rustle(3800, .105, .44);
+    this.tone(622, .07, 'sine', 740, .10);
+  }
+  draw(): void {
+    this.rustle(3200, .19, .46);
+    this.tone(740, .24, 'sine', undefined, .13);
+    this.tone(1109, .28, 'sine', undefined, .08, .065);
+  }
+  overload(): void {
+    this.rustle(1600, .31, .64);
+    this.tone(311, .24, 'triangle', 247, .28);
+    this.tone(185, .35, 'sine', 123, .27, .095);
+  }
   confirm(): void { this.tone(820, 0.10, 'sine', 420, 0.35); }
   cancel(): void { this.rustle(1200, 0.16, 0.6); }
   denied(): void { this.tone(155, 0.12, 'triangle', 75, 0.5); }

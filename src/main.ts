@@ -22,26 +22,11 @@ import { DeckOverlay } from './ui/deckOverlay';
 import { PassiveSlotsUI } from './ui/passiveSlotsUI';
 import { MenuUI, type MenuPick } from './ui/menuUI';
 import { PauseUI, type PauseAction } from './ui/pauseUI';
-import { BossBanners, type BossSideInfo } from './ui/bossBanners';
 import { menuCursor, type MenuItem } from './ui/menuCursor';
 import { sfx } from './ui/audio';
 
 /** 模块开始执行的时刻。加载画面最短显示时间要用它算。 */
 const BOOT_AT = performance.now();
-
-/**
- * 画面缩放（自适应全屏）。
- *
- * "对标标准全屏"：canvas 铺满整个窗口，
- * 战场按比例缩放后居中，两侧由背景延伸填满。
- *
- * 这样无论窗口多大，信息面板都贴在**屏幕左右边缘**，
- * 而不是像之前那样挤在战场两侧的一小块区域里。
- */
-
-/** 战场逻辑宽度 */
-
-/** 计算让战场刚好放进窗口的缩放倍数 */
 
 async function main() {
   const L = computeLayout();
@@ -81,118 +66,17 @@ async function main() {
 
   const frame = new FrameStage();
   app.stage.addChild(frame.root);
-  // 外框整体缩放，战场就在 frame.fieldHost 里
-  frame.root.scale.set(L.scale);
-
-  // 战场位置由 computeLayout 统一给出（按视口比例，不用固定像素）
-  frame.root.position.set(L.fieldX, L.fieldY);
-
-  /**
-   * 按战场矩形摆放 DOM 元素。
-   *
-   * 竖直方向（自上而下）：
-   *   战场
-   *   灵力 / 符卡     ← 手牌区正上方
-   *   手牌卡片
-   *   手牌数量 / 状态
-   *   牌堆按钮        ← 贴窗口底
-   *
-   * 全部用 fixed + 计算出的坐标，窗口缩放时重新算一次。
-   */
+  // Pixi与DOM共用同一个场地矩形，避免从隐藏的面板反推尺寸。
   function syncLayout(): void {
     const v = computeLayout();
-    const fBottom = v.fieldY + v.fieldH;
     frame.root.scale.set(v.scale);
     frame.root.position.set(v.fieldX, v.fieldY);
-    document.documentElement.style.setProperty('--field-x', `${v.fieldX}px`);
-    document.documentElement.style.setProperty('--field-bottom', `${fBottom}px`);
-
-    // 灵力/符卡：紧贴战场底边
-    const bl = document.getElementById('bottom-left');
-    if (bl) {
-      bl.style.top = `${fBottom + Math.round(6 * v.uiScale)}px`;
-      bl.style.transformOrigin = 'top center';
-      bl.style.fontSize = `${12 * v.uiScale}px`;
-    }
-
-    // 手牌区：灵力下方
-    const hand = document.getElementById('hand-area');
-    if (hand) {
-      hand.style.top = `${fBottom + Math.round(34 * v.uiScale)}px`;
-      hand.style.width = `${v.handW}px`;
-    }
-
-    // 手牌卡片整体缩放，跟随 uiScale
-    document.documentElement.style.setProperty('--ui-scale', String(v.uiScale));
-
-    // 外框中间的占位必须和真实战场等宽，两侧装饰栏才能对齐战场边缘
-    const gap = document.querySelector<HTMLElement>('.bf-gap');
-    if (gap) gap.style.width = `${v.fieldW}px`;
-
-    /*
-     * 两个牌堆按钮：贴在战斗框**左右两侧的外面**，与手牌同一水平带。
-     *
-     * 为什么不放在战斗框宽度内：手牌区占了中间 600px，
-     * 按钮放在框内两侧仍会压到最左/最右的卡片。
-     * 移到框外，左手边放弃牌堆、右手边放抽牌堆，互不干扰。
-     */
-    const bar = document.getElementById('pile-bar');
-    if (bar) {
-      const handTop = document.getElementById('hand-area')?.getBoundingClientRect().top;
-      const rowY = handTop
-        ? handTop
-        : fBottom + Math.round(34 * v.uiScale);
-      bar.style.left = '0';
-      bar.style.width = '100vw';
-      bar.style.top = `${Math.round(rowY + 40 * v.uiScale)}px`;
-      bar.style.bottom = 'auto';
-      bar.style.justifyContent = 'space-between';
-      // 左右内边距等于"最外黑区"的宽度，按钮就落进装饰栏里
-      const edgeW = Math.round(v.fieldX * 0.38);
-      bar.style.paddingLeft = `${edgeW + Math.round(10 * v.uiScale)}px`;
-      bar.style.paddingRight = `${edgeW + Math.round(10 * v.uiScale)}px`;
-      bar.style.boxSizing = 'border-box';
-    }
-
-    // 卡组按钮：贴手牌数右侧
-    const deckBtn = document.getElementById('deck-btn');
-    if (deckBtn) {
-      const handEl = document.getElementById('hand-area');
-      const hr = handEl?.getBoundingClientRect();
-      if (hr) {
-        deckBtn.style.left = `${Math.round(hr.right + 10 * v.uiScale)}px`;
-        deckBtn.style.top = `${Math.round(hr.top + 2 * v.uiScale)}px`;
-      }
-    }
-
-    /*
-     * 被动符卡区：放到左装饰栏里。
-     *
-     * 原来贴屏幕最左，那里现在是最外侧的立绘区 ——
-     * Boss 战时立绘正好从那儿升起，两者会叠在一起。
-     * 移到战场左侧的装饰栏后，既不挡立绘，也离手牌更近。
-     */
-    const ps = document.getElementById('passive-slots');
-    if (ps) {
-      const barEl = document.getElementById('pile-bar');
-      const barTop = barEl?.getBoundingClientRect().top;
-      const btnH = 34 * v.uiScale;
-      const topY = barTop ? barTop - btnH - 12 * v.uiScale : v.vh - 120;
-      ps.style.top = `${Math.round(topY - 100 * v.uiScale)}px`;
-
-      // 左装饰栏的中心位置（战场左缘再往里收一些）
-      const panelW = v.fieldX * 0.62;
-      ps.style.left = `${Math.round(v.fieldX - panelW + (panelW - 168) / 2)}px`;
-    }
-
-    // 状态栏：贴在战场右缘外，垂直居中偏上
-    const status = document.getElementById('top-status');
-    if (status) {
-      const gap = Math.round(28 * v.uiScale);
-      status.style.left = `${v.fieldX + v.fieldW + gap}px`;
-      status.style.right = 'auto';
-      status.style.top = `${Math.round(v.fieldY + v.fieldH * 0.28)}px`;
-    }
+    const css = document.documentElement.style;
+    css.setProperty('--field-x', `${v.fieldX}px`);
+    css.setProperty('--field-y', `${v.fieldY}px`);
+    css.setProperty('--field-w', `${v.fieldW}px`);
+    css.setProperty('--field-h', `${v.fieldH}px`);
+    css.setProperty('--ui-scale', String(v.uiScale));
   }
   syncLayout();
   window.addEventListener('resize', syncLayout);
@@ -204,20 +88,6 @@ async function main() {
   await renderer.loadPlayerSprite();
   await renderer.loadFairySprite();
   renderer.initFieldTimer();
-  // 两侧延伸铺满窗口剩余空间
-  const farTex = renderer.backdropFarTexture;
-  // 视口剩余宽度 / 2，再除以缩放 = 单侧逻辑宽度
-  const sideLogical = (L.vw - L.fieldW) / 2 / L.scale;
-  /*
-   * 两侧不再拉伸战斗背景。
-   *
-   * 原来是从 far 纹理切 24px 边缘横向拉满，结果两侧和战场
-   * 共用同一张图 —— 战斗区在滚动、两侧跟着一起滚，看起来
-   * 像同一块布被扯开。现在两侧改由 DOM 的 #battle-frame 承担：
-   * 固定不变的装饰底纹 + 最外黑区，与战场明确分开。
-   */
-  void farTex;
-  void sideLogical;
   frame.buildFieldBorder();
   const loop = new FixedStep();
   const handUI = new HandUI(document.getElementById('hand-area')!);
@@ -246,7 +116,7 @@ async function main() {
     },
   });
 
-  // 牌堆查看（右下角三个按钮）
+  // 两侧牌堆和卡组总览
   const pileViewer = new PileViewer(document.body);
   const deckOverlay = new DeckOverlay(document.body);
   const passiveUI = new PassiveSlotsUI(document.body);
@@ -284,6 +154,7 @@ async function main() {
       document.getElementById('pilot')!.textContent = world.character.name;
       document.getElementById('run-seed')!.textContent = `种子  ${world.seed}`;
       renderer.resetEffects();
+      handUI.reset();
 
       // 关卡生成放在这里而不是启动时 ——
       // 菜单阶段不该在后台生成关卡，否则玩家看到的难度
@@ -339,19 +210,6 @@ async function main() {
       requestAnimationFrame(() => fadeEl.classList.remove('on'));
     }, hold);
   }
-
-  /*
-   * Boss 战两侧立绘。
-   *
-   * 只有关底 BOSS 波才出现；普通波、道中波都不显示。
-   * 第二幕与第三幕 BOSS 尚未定稿，这两幕右侧留空。
-   */
-  const bossBanners = new BossBanners(document.body);
-
-  const BOSS_SIDES: Record<number, BossSideInfo> = {
-    1: { img: './art/enemy/enemy_chiyi.png', cn: '天弓千亦', en: 'Tenkyuu Chimata' },
-    4: { img: './art/enemy/enemy_beizi.png', cn: '渡里贝子', en: 'Watari Beizi' },
-  };
 
   // 标题 → 难度 → 机体 → 对局，三步分屏由 MenuUI 内部管理
   const menuUI = new MenuUI(document.body, (pick) => startRun(pick));
@@ -427,16 +285,6 @@ async function main() {
       window.setTimeout(() => loadingEl.classList.add('hidden'), wait);
     }
   }
-
-  // 这些 UI 模块会把元素动态插进 body，必须等它们创建完再定位一次，
-  // 否则 syncLayout 找不到 #pile-bar 等节点（早期就是因此漏掉了按钮定位）。
-  syncLayout();
-
-  // 卡组按钮（在手牌数右侧）也能打开卡组总览
-  /*
-   * 卡组按钮只作为**键位提示**，不再可点击。
-   * 对应的键盘入口是 Tab（在 input/preventDefault 里已放行）。
-   */
 
   // 开发者控制台：按 ~ 打开
   let consoleOpen = false;
@@ -664,6 +512,8 @@ async function main() {
     if (e.key.toLowerCase() === 'm') sfx.toggleMute();
     if (paused) return;
     if (deckOverlay.isOpen && e.key === 'Escape') {
+      // 同一渲染帧中在总览里按下的Z/X，关窗后不能带入战斗。
+      input.clearPressed();
       deckOverlay.hide();
       return;
     }
@@ -715,9 +565,14 @@ async function main() {
     } else if (playing && !deckOverlay.isOpen) {
       world.input = input.toInput();
       if (input.consume('x') && world.pressBomb()) sfx.spell();
-      if (input.consume('c')) { world.deck.cycleSelection(); sfx.move(); }
+      if (input.consume('c') && world.deck.pile.handSize > 1) {
+        world.deck.cycleSelection();
+        sfx.turnPage();
+      }
       if (input.consume('z')) {
+        const playedIndex = world.deck.selected;
         if (world.playSelectedCard()) {
+          handUI.play(playedIndex);
           sfx.card();
           renderer.fx.hit(world.player.x, world.player.y - 10, 0xffda92);
         } else {
@@ -726,16 +581,15 @@ async function main() {
         }
       }
       if (input.consume('e')) {
-        pileViewer.setAnchor('right');
         pileViewer.toggle('draw', world.deck.pile);
       }
       if (input.consume('q')) {
-        pileViewer.setAnchor('left');
         pileViewer.toggle('discard', world.deck.pile);
       }
     }
     input.clearPressed();
 
+    let sceneDt = 0;
     // 固定步推进。卡组总览打开时暂停 —— 那是玩家做长期规划的时刻，
     // 需要完整注意力，不能边躲弹边看牌组。
     if (!deckOverlay.isOpen && playing) {
@@ -746,11 +600,16 @@ async function main() {
         const t = 1 - resumeRamp / RAMP_SEC;   // 0 → 1
         scale = 0.25 + 0.75 * t;
       }
+      sceneDt = Math.min(realDt * scale, .1);
       loop.advance(realDt * scale, () => {
         if (world.phase !== 'playing') return;
         const { lives } = world.player;
         const { kills, coins } = world;
+        const { handSize } = world.deck.pile;
+        const overloaded = world.deck.paused;
         world.step();
+        if (!overloaded && world.deck.paused) sfx.overload();
+        else if (world.deck.pile.handSize > handSize) sfx.draw();
         if (world.player.lives < lives) {
           renderer.fx.playerHit();
           sfx.hit();
@@ -777,29 +636,7 @@ async function main() {
     const sceneVisible = menuUI.currentScreen === 'none';
 
     if (sceneVisible) {
-      const dt = playing && !deckOverlay.isOpen ? Math.min(realDt, 0.1) : 0;
-      renderer.updateBackdrop(dt);
-      renderer.setAct(world.currentAct);
-      renderer.render(world, dt);
-    }
-
-    /*
-     * 关底 BOSS 波才显示两侧立绘。
-     *
-     * currentWaveDef 在波次切换的瞬间可能为 null，
-     * 用可选链兜住，避免切波时闪一下。
-     */
-    {
-      const kind = world.waves.currentWaveDef?.kind;
-      const isBoss = gameStarted && !paused && kind === 'boss';
-      const selfInfo: BossSideInfo = {
-        img: './art/chara/chara_mokou.png',
-        cn: world.character.name,
-        en: world.character.nameEn,
-      };
-      const enemy = BOSS_SIDES[world.currentAct + 1]
-        ?? { img: null, cn: '', en: '' };
-      bossBanners.update(isBoss, selfInfo, enemy);
+      renderer.render(world, sceneDt);
     }
 
     handUI.render(world);
@@ -851,6 +688,7 @@ async function main() {
     if (hudActName.textContent !== bannerText) {
       hudActName.textContent = bannerText;
       const idx = Math.min(4, world.currentAct + 1);
+      document.documentElement.dataset.act = String(idx);
       hudActBanner.src = `./art/ui/act_banner_${idx}.png`;
     }
 

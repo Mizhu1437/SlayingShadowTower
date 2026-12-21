@@ -1,156 +1,160 @@
-/**
- * 四幕背景与静止遮罩。
- *
- * 结构（自下而上）：
- *   far   TilingSprite  速度 0.00   ← 天空在真实飞行中不动
- *   near  TilingSprite  速度 0.75
- *
- * 中景层（mid）已移除：该图层是一排松林剪影，滚动时反复经过
- * 非常突兀，且与"悬浮在空中的塔"这个场景设定冲突。
- * 素材仍保留在 docs/art/stages/，将来若重做中景可以再启用。
- *   overlay Sprite      不滚动      ← 保证弹幕可读性，硬约束
- *   ──── 以下为战场内容（由 GameRenderer 添加）────
- *
- * 三条不能破的约束（见 docs/ART-STAGE.md 第三、六节）：
- *   1. 静止遮罩必须有，且不能省。它是保证亮背景下弹幕可读的唯一手段。
- *      遮罩不能画进滚动图层 —— 图层一滚，暗区就跑走了，压不住任何东西。
- *   2. 远景速度必须为 0。真实飞行里天空不动，动了会晕。
- *   3. 切幕只换纹理，不销毁重建 TilingSprite。
- *      重建会瞬间闪白，且丢掉 tilePosition 造成跳变。
- */
+import { Assets, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { FIELD_W as W, FIELD_H as H } from '../core/world';
+import { Rng } from '../core/rng';
+import { sceneryRow } from './scenery';
 
-import { Assets, Container, Sprite, Texture, TilingSprite } from 'pixi.js';
-import { FIELD_W, FIELD_H } from '../core/world';
+const ROWS = 14;
+const DEPTH = 5.6;
+const HORIZON = 215;
+const SPEED = [.235, .185, .205, .26];
+const SKY = [0xaca3ff, 0x8ecaff, 0xca8fff, 0xffad6e];
+const WATER = [0x292958, 0x152955, 0x281745, 0x472337];
 
-/** 三层视差的速度倍率（像素/秒，乘以基准速度） */
-const LAYER_SPEED = [0, 0.75] as const;  // far, near
-
-/** 基准滚动速度（px/s）。近景按 0.75 算，约 135 px/s。 */
-const BASE_SCROLL = 180;
-
-const ACT_COUNT = 4;
-
-export class StageBackdrop {
-  readonly root: Container;
-
-  private far!: TilingSprite;
-  private near!: TilingSprite;
-  private overlay!: Sprite;
-
-  /** 当前幕（1 起），0 表示尚未设置 */
-  private currentAct = 0;
-
-  /** 纹理缓存：act → [far, mid, near, overlay] */
-  private readonly cache = new Map<number, Texture[]>();
-
-  constructor() {
-    this.root = new Container();
-    this.root.label = 'backdrop';
+function makeScene(act: number) {
+  const root = new Container();
+  const sky = new Graphics();
+  if (act === 0) {
+    // 同心薄光与水面反光呼应，亮度由最上层静止遮罩统一限制。
+    for (let r = 92; r >= 21; r -= 4) {
+      sky.circle(156, 85, r).fill({ color: 0xab97ff, alpha: .023 });
+    }
+    sky.circle(156, 85, 23).fill(0xa198d6);
+    sky.circle(156, 85, 30).stroke({ color: 0xdbc9ff, alpha: .36, width: .6 });
+    sky.poly([114, 92, 155, 89, 207, 95, 137, 97]).fill(0x675da1);
+    sky.poly([105, 99, 166, 96, 183, 100]).fill(0x534687);
   }
-
-  /**
-   * 预加载全部四幕纹理。
-   *
-   * 一次性全部加载而不是切幕时按需加载：
-   * 四幕共 16 张图，总量很小；按需加载会在切幕时卡顿一下。
-   */
-  async preload(): Promise<void> {
-    const base = import.meta.env.BASE_URL ?? '/';
-    console.log('[backdrop] preload 开始, base =', base);
-
-    for (let act = 1; act <= ACT_COUNT; act++) {
-      const names = [
-        `act${act}_far.png`,
-        `act${act}_near.png`,
-        `act${act}_overlay.png`,
-      ];
-      const urls = names.map((n) => `${base}art/stages/${n}`.replace('//', '/'));
-      console.log('[backdrop] 加载', urls[0]);
-      const textures = await Promise.all(urls.map((u) => Assets.load<Texture>(u)));
-      console.log('[backdrop] act', act, '完成', textures.length);
-      this.cache.set(act, textures);
+  const floor = new Graphics();
+  // 水面从雾中浮出，越接近镜头越暗。镜廊两侧的线指向同一个消失点。
+  for (let i = 0; i < 40; i++) {
+    const y = HORIZON + i * 6;
+    floor.rect(0, y, W, 6).fill({ color: WATER[act], alpha: Math.min(.92, i / 18) });
+  }
+  if (act === 1) {
+    for (const x of [-98, -88, -39, 39, 88, 98]) {
+      floor.poly([W / 2, HORIZON, W / 2 + x * 2, H, W / 2 + x * 2 + 3, H])
+        .fill({ color: SKY[act], alpha: .28 });
     }
   }
+  root.addChild(sky, floor);
+  const reflection = new Container();
+  if (act !== 1) {
+    const rng = new Rng(1717);
+    for (let i = 0; i < 84; i++) {
+      const glint = new Sprite(Texture.WHITE);
+      glint.anchor.set(.5);
+      glint.tint = SKY[act];
+      glint.width = rng.range(2, 25);
+      glint.height = rng.range(.35, 1.35);
+      reflection.addChild(glint);
+    }
+    root.addChild(reflection);
+  }
+  const lane = new Container();
+  lane.sortableChildren = true;
+  const rows = Array.from({ length: ROWS }, (_, i) => lane.addChild(sceneryRow(act, i)));
+  root.addChild(lane);
+  // 远处的建筑融入薄雾，近处保持深色剪影。
+  const fog = new Graphics();
+  for (let i = 0; i < 38; i++) {
+    fog.rect(0, HORIZON - 45 + i * 4, W, 4)
+      .fill({ color: SKY[act], alpha: .14 * Math.exp(-(((i - 18) / 8) ** 2)) });
+  }
+  root.addChild(fog);
+  return { root, sky, rows, reflection };
+}
 
-  /**
-   * 构建图层。必须在 preload 之后调用。
-   */
+/** 单幅远景不平铺。中景按深度投影，近处的行在视野外回收，远处在雾中淡入。 */
+export class StageBackdrop {
+  readonly root = new Container({ label: 'backdrop' });
+  private readonly far = new Sprite();
+  private readonly veil = new Sprite();
+  private readonly cache: { far: Texture; overlay: Texture }[] = [];
+  private readonly scenes = SPEED.map((_, act) => makeScene(act));
+  private readonly dust = new Container();
+  private readonly reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  private currentAct = -1;
+  private time = 0;
+
+  async preload(): Promise<void> {
+    await Promise.all(SPEED.map(async (_, i) => {
+      const path = `${import.meta.env.BASE_URL}art/stages/act${i + 1}_`;
+      const [far, overlay] = await Promise.all(['far', 'overlay'].map(
+        layer => Assets.load<Texture>(`${path}${layer}.png`),
+      ));
+      this.cache[i] = { far, overlay };
+    }));
+  }
+
   build(): void {
-    const tex = this.cache.get(1);
-    if (!tex) throw new Error('StageBackdrop: 请先 preload()');
-
-    const [farT, nearT, ovT] = tex as [Texture, Texture, Texture];
-
-    // TilingSprite 的高度用场地高度的两倍：
-    // 纹理本身 384×768（纵向无缝），tilePosition 递增时视觉上无限滚动。
-    // 注意：不要设置 tileScale。
-    //
-    // 纹理是 384×768，纵向无缝循环。TilingSprite 的可视区域是 384×448，
-    // 平铺时超出部分自然裁掉，滚动时永远有内容填满 —— 这正是无缝纹理的用法。
-    // 之前把 tileScale.y 设成 448/768 把纹理压扁，
-    // 压扁后单个周期只有 448 高，一滚动就露底，看起来像背景没加载。
-    const make = (t: Texture): TilingSprite =>
-      new TilingSprite({ texture: t, width: FIELD_W, height: FIELD_H });
-
-    this.far = make(farT);
-    this.far.tilePosition.y = (FIELD_H - farT.height) / 2;
-    this.near = make(nearT);
-
-    this.overlay = new Sprite(ovT);
-    this.overlay.width = FIELD_W;
-    this.overlay.height = FIELD_H;
-
-    this.root.addChild(this.far, this.near, this.overlay);
-
-    this.currentAct = 1;
+    this.far.anchor.set(.5);
+    this.root.addChild(this.far);
+    for (const scene of this.scenes) {
+      scene.root.visible = false;
+      this.root.addChild(scene.root);
+    }
+    const rng = new Rng(1624);
+    for (let i = 0; i < 62; i++) {
+      const star = new Sprite(Texture.WHITE);
+      star.anchor.set(.5);
+      star.width = rng.range(.4, 1.25);
+      star.height = star.width * rng.range(1.1, 3);
+      star.alpha = rng.range(.14, .54);
+      this.dust.addChild(star);
+    }
+    this.root.addChild(this.dust, this.veil);
+    const clip = new Graphics().rect(0, 0, W, H).fill(0xffffff);
+    this.root.addChild(clip);
+    this.root.mask = clip;
+    this.update(0, 0);
   }
 
-  /**
-   * 切到指定幕。只换纹理，不重建对象。
-   *
-   * @param act 幕编号（0 起，与 world.currentAct 一致）
-   */
-  setAct(act: number): void {
-    const actNo = Math.max(1, Math.min(ACT_COUNT, act + 1));
-    if (actNo === this.currentAct) return;
-
-    const tex = this.cache.get(actNo);
-    if (!tex) return;
-
-    const [farT, nearT, ovT] = tex as [Texture, Texture, Texture];
-    this.far.texture = farT;
-    this.near.texture = nearT;
-    this.overlay.texture = ovT;
-
-    this.currentAct = actNo;
+  reset(): void {
+    this.currentAct = -1;
+    this.time = 0;
   }
 
-  /**
-   * 每帧推进滚动。
-   *
-   * @param dt 距上一帧的秒数
-   */
-  update(dt: number): void {
-    if (!this.far) return;
+  update(act: number, dt: number): void {
+    if (act !== this.currentAct) {
+      const { far, overlay } = this.cache[act];
+      this.far.texture = far;
+      this.veil.texture = overlay;
+      this.veil.alpha = act === 1 ? 1 : .84;
+      this.dust.tint = SKY[act];
+      this.scenes.forEach((scene, i) => { scene.root.visible = i === act; });
+      this.currentAct = act;
+      this.time = 0;
+    } else if (dt === 0) return;
 
-    // 远景速度为 0：天空不动
-    this.far.tilePosition.y += LAYER_SPEED[0] * BASE_SCROLL * dt;
-    this.near.tilePosition.y += LAYER_SPEED[1] * BASE_SCROLL * dt;
-  }
+    this.time += this.reduced.matches ? 0 : dt;
+    const t = this.time;
+    const approach = 1 - Math.exp(-t / 65);
+    this.far.scale.set(1.06 + approach * .17);
+    this.far.position.set(W / 2 + 6 * Math.sin(t * .09), 184 - approach * 24);
 
-  /**
-   * 当前幕的远景纹理（供横版外框生成两侧延伸）。
-   *
-   * 为什么用远景而不是近景：近景层几乎全透明（平均亮度约 1），
-   * 拿它做边缘延伸会得到一片黑。远景是天空，不透明且有颜色，
-   * 横向拉伸后正好是"背景向两侧自然延伸"的效果。
-   */
-  get farTexture(): Texture | null {
-    return this.far?.texture ?? null;
-  }
-
-  /** 当前幕（1 起） */
-  get act(): number {
-    return this.currentAct;
+    const { sky, rows, reflection } = this.scenes[act];
+    sky.x = 2 * Math.sin(t * .09);
+    const travel = t * SPEED[act];
+    reflection.children.forEach((glint, i) => {
+      const depth = .45 + (i * .783 + 3 - travel % 3) % 3;
+      const offset = Math.sin(i * 47) * (i % 3 ? 17 : 104);
+      glint.position.set((act === 0 ? 156 : W / 2) + offset / depth, HORIZON + 117 / depth);
+      glint.alpha = Math.min(.18, (3.45 - depth) * .14) * (.65 + .35 * Math.sin(t * 2 + i));
+    });
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const z = .4 + ((i + .5) * DEPTH / ROWS + DEPTH - travel % DEPTH) % DEPTH;
+      row.visible = z < 4.9;
+      if (!row.visible) continue;
+      const drift = act === 2 ? 9 * Math.sin(t * .64 + i * 7) : 0;
+      row.position.set(W / 2, HORIZON + (117 + drift) / z);
+      row.scale.set(1 / z);
+      row.zIndex = -z;
+      row.alpha = Math.max(0, Math.min(1, (z - .4) / .18, (4.9 - z) / 3.8));
+    }
+    this.dust.children.forEach((star, i) => {
+      const speed = 14 + i % 6 * 9;
+      star.position.set((i * 137) % W + 7 * Math.sin(t * .6 + i),
+        (i * 71 + t * speed) % (H + 12) - 6);
+    });
   }
 }

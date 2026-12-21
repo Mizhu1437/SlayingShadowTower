@@ -5,7 +5,7 @@
  * 所有位置都在逻辑坐标系（384×448），由容器统一放大到屏幕。
  */
 
-import { Application, Assets, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { Application, Assets, Container, Graphics, GraphicsContext, Sprite, Text, Texture } from 'pixi.js';
 import { StageBackdrop } from './stageBackdrop';
 import { Effects } from './effects';
 import type { World } from '../core/world';
@@ -26,8 +26,16 @@ const COLORS = {
   player: 0xff5f7e,
   playerCore: 0xffffff,
   hitbox: 0xff2222,
-  enemyBullet: 0x7ec8ff,
+
 } as const;
+
+// 三档共用图形数据。分别画暗边、亮色和白心，整颗染色会连白心一起染掉。
+function bulletShape(color: number): GraphicsContext {
+  return new GraphicsContext()
+    .ellipse(0, 0, 3.5, 4.9).fill({ color: 0x09071b, alpha: .83 })
+    .ellipse(0, 0, 3, 4.45).fill(color)
+    .ellipse(0, 0, 1.45, 2.8).fill(0xfffcff);
+}
 
 export class GameRenderer {
   readonly root: Container;
@@ -79,6 +87,7 @@ export class GameRenderer {
   /** 渲染用时钟（秒），只服务于纯表现动画 */
   private clock = 0;
   private readonly bulletGfx: Graphics[] = [];
+  private readonly bullets = [bulletShape(0x53baff), bulletShape(0xffb350), bulletShape(0xfa73af)];
 
   private playerGfx!: Container;
   private playerHalo!: Graphics;
@@ -259,22 +268,7 @@ export class GameRenderer {
 
   private buildBulletPool(): void {
     for (let i = 0; i < this.BULLET_CAP; i++) {
-      const g = new Graphics();
-
-      /*
-       * 敌弹改成"米弹"（竖长椭圆），而不是正圆。
-       *
-       * 为什么：正圆在任何方向看都一样，密集弹幕里会糊成一片点；
-       * 竖长椭圆有明确的方向感，即使缩小也更容易分辨"这一颗和那一颗"。
-       * 这是东方正作最常用的弹型，也最耐看。
-       *
-       * 三层结构（外柔光 / 本体 / 白心）让它在深色背景上"浮"起来，
-       * 而不是贴在上面的一块色斑。
-       */
-      g.ellipse(0, 0, 3.0, 4.6).fill({ color: COLORS.enemyBullet, alpha: 0.22 });
-      g.ellipse(0, 0, 2.2, 3.6).fill(0xe9f7ff);
-      g.ellipse(0, 0, 0.9, 1.9).fill({ color: 0xffffff, alpha: 0.92 });
-
+      const g = new Graphics(this.bullets[0]);
       g.visible = false;
       this.bulletGfx.push(g);
       this.bulletLayer.addChild(g);
@@ -442,21 +436,17 @@ export class GameRenderer {
     }
   }
 
-  /** 当前背景的远景纹理（供横版外框做两侧延伸） */
-  get backdropFarTexture() {
-    return this.backdrop?.farTexture ?? null;
-  }
-
   /** 创建战斗框内的倒计时 Text（放在最上层） */
   initFieldTimer(): void {
     this.fieldTimerText = new Text({
       text: '',
+      resolution: 2,
       style: {
         fontFamily: 'Consolas, Menlo, monospace',
-        fontSize: 30,
+        fontSize: 23,
         fontWeight: '700',
         fill: 0xffd479,
-        stroke: { color: 0x000000, width: 4 },
+        stroke: { color: 0x15142a, width: 3 },
         dropShadow: { color: 0x000000, blur: 6, distance: 2, alpha: 0.9 },
       },
     });
@@ -489,21 +479,8 @@ export class GameRenderer {
     }
     this.fieldTimerText.style.fill = warn ? 0xff4d5e : 0xffd479;
     // 警告时轻微放大脉动
-    const k = warn ? 1 + 0.06 * Math.sin(performance.now() / 160) : 1;
+    const k = warn ? 1 + 0.06 * Math.sin(this.clock / .16) : 1;
     this.fieldTimerText.scale.set(k);
-  }
-
-  /** 切幕：换背景纹理 */
-  setAct(act: number): void {
-    this.backdrop?.setAct(act);
-  }
-
-  /**
-   * 每帧推进背景滚动。
-   * @param dt 距上一帧的秒数
-   */
-  updateBackdrop(dt: number): void {
-    this.backdrop?.update(dt);
   }
 
   render(world: World, dt = 1 / 60): void {
@@ -514,6 +491,7 @@ export class GameRenderer {
      * 用真实 dt 推进即可，不该被固定步长的累加影响。
      */
     this.clock += dt;
+    this.backdrop?.update(world.currentAct, dt);
 
     this.renderPlayer(world, dt);
     this.renderShots(world);
@@ -531,6 +509,7 @@ export class GameRenderer {
     this.bombFlashAlpha = 0;
     this.bombFlash.visible = false;
     this.clock = 0;
+    this.backdrop?.reset();
   }
 
   get fx(): Effects {
@@ -566,10 +545,12 @@ export class GameRenderer {
     const pc = this.playerGfx;
     pc.position.set(p.x, p.y);
     this.playerHalo.tint = world.character.accent;
+    this.playerHalo.scale.set((p.focusing ? .72 : 1) + .05 * Math.sin(this.clock * 4));
     this.hitboxGfx.position.set(p.x, p.y);
     this.hitboxGfx.scale.set(p.cfg.hitRadius / 2.6);
     if (this.playerSprite) {
       const tilt = world.input.dx * (p.focusing ? 0.055 : 0.16);
+      this.playerSprite.y = Math.sin(this.clock * 3) * (p.focusing ? .2 : 1.1);
       this.playerSprite.rotation += (tilt - this.playerSprite.rotation) * (1 - Math.exp(-12 * dt));
     }
     this.playerInvulnRing.position.set(p.x, p.y);
@@ -758,7 +739,7 @@ export class GameRenderer {
       }
 
       // ---------- 底部柔光 ----------
-      glow.visible = true;
+      glow.visible = !e.dead;
       glow.position.set(e.x, e.y);
       glow.clear();
       const pulse = 1 + Math.sin(t * 3.1 + i * 1.7) * 0.06;
@@ -774,6 +755,23 @@ export class GameRenderer {
         const ring = r * (tier === 1 ? 1.18 : 1.29);
         const color = e.status.isBurning ? 0xff9360 : PALETTE.glow;
         glow.circle(0, 0, ring).stroke({ width: 0.8, color, alpha: 0.62 });
+        if (tier >= 2) {
+          // 道中与关底的折面翼随相位开合，避开弹幕所在的上层。
+          const spread = .88 + .1 * Math.sin(t * 2.7);
+          const edge = [0xb6abff, 0x8eeaff, 0xe097ff, 0xffc47a][world.currentAct];
+          glow.circle(0, 0, ring - 3).stroke({ color: edge, width: .6, alpha: .5 });
+          glow.circle(0, 0, r * .78).fill({ color: 0x18112c, alpha: .74 });
+          for (const sign of [-1, 1]) {
+            for (let j = 0; j < 3; j++) {
+              const x = sign * r, tip = x * (1.34 - .14 * j) * spread;
+              const y = r * ((j - 1) * .67 - .15 + .09 * Math.sin(t * 2.7 + j));
+              glow.poly([x * .2, 0, tip * .71, y - 5, tip, y - 9, tip * .81, y + 5])
+                .fill({ color: edge, alpha: .75 });
+              glow.poly([x * .2, 0, tip, y - 9, tip * .81, y + 5])
+                .fill({ color, alpha: .68 });
+            }
+          }
+        }
         const petals = tier === 1 ? 4 : 8;
         for (let j = 0; j < petals; j++) {
           const a = t * (0.43 + e.currentPhase * 0.12) + j * Math.PI * 2 / petals;
@@ -810,7 +808,7 @@ export class GameRenderer {
       if (this.fairyTexture) {
         // 贴图是 48px 见方的，按敌人半径映射。
         // 2.3 倍：视觉略大于碰撞半径（对玩家更宽容），但不会占满屏幕
-        const target = r * 2.3;
+        const target = r * (tier >= 2 ? 1.59 : 2.3);
         const k = target / 48;
         spr.scale.set(k);
 
@@ -857,7 +855,8 @@ export class GameRenderer {
       g.position.set(f.x[i]!, f.y[i]!);
       g.rotation = Math.atan2(f.vy[i]!, f.vx[i]!) - Math.PI / 2;
       g.scale.set(f.radius[i]! / 3.8);
-      g.tint = f.radius[i]! >= 6 ? 0xffabdd : f.radius[i]! >= 5 ? 0xffda95 : 0x87dbff;
+      const shape = this.bullets[f.radius[i] >= 6 ? 2 : f.radius[i] >= 5 ? 1 : 0];
+      if (g.context !== shape) g.context = shape;
     }
 
     for (let i = n; i < this.bulletGfx.length; i++) {

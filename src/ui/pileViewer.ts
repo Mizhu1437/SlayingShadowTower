@@ -69,10 +69,10 @@ export class PileViewer {
     bar.id = 'pile-bar';
     bar.innerHTML = `
       <button class="pv-btn" data-tab="discard">
-        弃牌堆 <b id="pv-count-discard">0</b>
+        <kbd>Q</kbd> 弃牌堆 <b id="pv-count-discard">0</b>
       </button>
       <button class="pv-btn" data-tab="draw">
-        抽牌堆 <b id="pv-count-draw">0</b>
+        <kbd>E</kbd> 抽牌堆 <b id="pv-count-draw">0</b>
       </button>
     `;
     host.appendChild(bar);
@@ -90,55 +90,8 @@ export class PileViewer {
      *
      * 打开与切换统一由 main.ts 的 E / Q 处理：
      *   E = 抽牌堆（向右展开）、Q = 弃牌堆（向左展开）
-     * 那里已经调用了 setAnchor + toggle，与原来的按钮逻辑等价。
+     * 侧栏位置由 data-anchor 配合战斗样式控制。
      */
-  }
-
-  /**
-   * 设置面板相对按钮的展开方向。
-   *
-   * @param side 'left'  = 贴按钮左侧、向左展开（弃牌堆用）
-   *             'right' = 贴按钮右侧、向右展开（抽牌堆用）
-   */
-  setAnchor(side: 'left' | 'right'): void {
-    this.root.dataset.anchor = side;
-  }
-
-  /**
-   * 把面板贴到指定按钮旁边（按当前 anchor 决定贴哪一侧）。
-   */
-  attachTo(btn: HTMLElement | null): void {
-    if (!btn) return;
-    const r = btn.getBoundingClientRect();
-    const anchor = this.root.dataset.anchor;
-    const panelW = this.root.offsetWidth || 300;
-
-    /*
-     * 直接算出面板的**左边界**，不依赖 CSS 的 translateX。
-     *
-     * 早期用 left=按钮左边 + translateX(-100%) 向左展开，
-     * 但那条 CSS transform 与 .pile-viewer 上的其他定位规则冲突，
-     * 面板实际跑到了屏幕外。这里改成纯数值定位：
-     *   弃牌堆（anchor=left）  → 面板右边缘贴按钮左边缘
-     *   抽牌堆（anchor=right） → 面板左边缘贴按钮右边缘
-     * 最后再夹一次到视口范围内，保证任何窗口尺寸都看得见。
-     */
-    let left: number;
-    if (anchor === 'left') {
-      left = r.left - 8 - panelW;
-    } else {
-      left = r.right + 8;
-    }
-
-    const margin = 8;
-    left = Math.max(margin, Math.min(left, window.innerWidth - panelW - margin));
-    this.root.style.left = `${Math.round(left)}px`;
-    this.root.style.right = 'auto';
-    // 面板底边贴在按钮顶边上方
-    this.root.style.bottom = `${Math.round(window.innerHeight - r.top + 6)}px`;
-    this.root.style.top = 'auto';
-    // 确保不被 transform 二次位移
-    this.root.style.transform = 'none';
   }
 
   /**
@@ -211,10 +164,7 @@ export class PileViewer {
 
     this.renderList();
     this.syncActiveButton();
-    const btn = this.tab === 'draw' || this.tab === 'discard'
-      ? this.buttons[this.tab]
-      : null;
-    this.attachTo(btn);
+    this.root.dataset.anchor = tab === 'draw' ? 'right' : 'left';
   }
 
   hide(): void {

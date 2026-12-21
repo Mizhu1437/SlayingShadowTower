@@ -48,22 +48,29 @@ try {
   await wait(() => document.querySelector('#fade.on'));
   await wait(() => !document.querySelector('#fade.on') && window.__world.phase === 'playing');
   assert.deepEqual(await p.evaluate(() => [window.__world.seed, window.__world.character.id]), [20261026, 'type-c']);
+  // 截图等待期间自机停在弹道上。将按键检查与MISS后的禁用窗口隔离。
+  await p.evaluate(() => window.__world.debug.set('invincible', true));
   await press('c');
   await wait(() => window.__world.deck.selected === 1);
   await wait(() => window.__world.aliveEnemyCount >= 2);
   await snap('battle');
   await press('Tab');
   await wait(() => document.querySelector('#deck-overlay:not(.hidden)'));
-  await press('z');
-  await press('Escape');
+  await p.evaluate(() => {
+    for (const key of ['z', 'x', 'Escape']) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+      window.dispatchEvent(new KeyboardEvent('keyup', { key }));
+    }
+  });
   await wait(() => document.querySelector('#deck-overlay.hidden'));
+  await p.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  assert.equal(await p.evaluate(() => window.__world.spell.cards), 3);
   assert.equal(await p.evaluate(() => window.__world.deck.pile.handSize), 3);
   await press('z');
   await wait(() => window.__world.deck.pile.handSize === 2);
   await press('x');
   await wait(() => window.__world.spell.cards === 2);
   await p.evaluate(() => {
-    window.__world.debug.set('invincible', true);
     window.__world.debugSetCoins(500);
   });
   const advance = () => p.evaluate(() => {

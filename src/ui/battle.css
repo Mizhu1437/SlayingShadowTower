@@ -1,0 +1,162 @@
+/* 两栏对称，舞台与牌扇之间留一条安全带。 */
+:root {
+  --scene: #9786d8;
+  --panel: min(calc(var(--field-x) * .74), 32vh, 370px);
+  --inset: calc((var(--field-x) - var(--panel)) / 2);
+  --label: clamp(11px, min(1.74vh, 1.3vw), 20px);
+}
+:root[data-act="2"] { --scene: #75caff; }
+:root[data-act="3"] { --scene: #cd84ea; }
+:root[data-act="4"] { --scene: #ff9a60; }
+#battle-frame {
+  --frame: #eacf9566;
+  --fade: color-mix(in srgb, var(--scene) 16%, transparent);
+}
+.bf-left, .bf-right {
+  flex: 1 1 0;
+  background: radial-gradient(ellipse at right, var(--fade), transparent 84%),
+    linear-gradient(#0a0b1bc9, #10132bd9 46%, #090a18ed), url('/art/ui/title_bg.png') 8% center / cover;
+}
+.bf-right { transform: scaleX(-1); }
+.bf-left::after, .bf-right::after {
+  content: ''; width: 100%;
+  background: url('/art/ui/menu_pattern.png') center / cover;
+  opacity: .09; mask-image: linear-gradient(90deg, black, transparent 54%, black);
+}
+.bf-gap {
+  width: var(--field-w); position: relative; z-index: 1;
+  background: linear-gradient(#090a18 var(--field-y), transparent var(--field-y),
+    transparent calc(var(--field-y) + var(--field-h)), #141529 0, #090a18);
+}
+.bf-gap::before, .bf-gap::after {
+  content: ''; position: absolute; top: var(--field-y); height: var(--field-h);
+  inset-inline: -1px; border: 1px solid var(--frame);
+  box-shadow: 0 0 0 3px #080919, 0 0 0 4px #eacf9526, 0 0 42px #02020bb5;
+}
+.bf-gap::after {
+  border: 0; box-shadow: none; inset-inline: -5px;
+  top: calc(var(--field-y) - 4px); height: calc(var(--field-h) + 10px);
+  background: linear-gradient(90deg, var(--gold) 0 2px, transparent 2px calc(100% - 2px), var(--gold) 0),
+    linear-gradient(var(--gold) 0 2px, transparent 2px calc(100% - 2px), var(--gold) 0);
+  mask: linear-gradient(90deg, black, transparent 7%, transparent 93%, black)
+    intersect, linear-gradient(black, transparent 5%, transparent 95%, black);
+}
+.bf-title, #card-detail, #bottom-left, #passive-slots, #top-status, #act-banner, #run-seed, #deck-btn {
+  position: fixed; width: var(--panel); left: var(--inset);
+  font: var(--label)/1.6 var(--reading); color: #dde0f1; z-index: 26;
+}
+#top-status, #act-banner, #run-seed, #deck-btn { left: auto; right: var(--inset); }
+.bf-title, #act-banner {
+  top: 5vh; height: 11vh; display: flex; flex-direction: column;
+  justify-content: center; align-items: center; text-align: center; transform: none;
+}
+.bf-title-cn { font: min(3.5vh, 2.35vw) var(--display); letter-spacing: .22em; color: var(--gold); }
+.bf-title-en { font: italic min(1.75vh, 1.35vw) Georgia, serif; letter-spacing: .18em; color: #c4bcdc; }
+.ab-frame { opacity: .45; height: 30%; top: 66%; }
+.ab-text { font: min(2.25vh, 1.34vw) var(--display); color: var(--gold); letter-spacing: .06em; }
+#card-detail, #top-status {
+  top: 20vh; border-block: 1px solid var(--line); padding: 2.5vh 0;
+}
+#card-detail::before, #top-status::before {
+  content: ''; width: 6px; height: 6px; background: var(--gold); position: absolute;
+  top: -3.5px; left: calc(50% - 3px); transform: rotate(45deg); box-shadow: 0 0 8px #ffa97877;
+}
+#card-detail small { color: var(--accent); letter-spacing: .14em; }
+#card-detail h3 { color: #fff1cc; font: 1.42em/1.3 var(--display); margin: .8vh 0 1.4vh; }
+#card-detail p { min-height: 3.4em; margin-bottom: 1vh; }
+.equation { color: #d2d3e7; font-size: .94em; }
+.equation b { color: var(--gold); }
+.key-hint { color: var(--mist); margin-top: 1.2vh; font-size: .93em; }
+#bottom-left { top: 56vh; transform: none; align-items: flex-start; flex-direction: column; gap: .5vh; }
+.bl-label, .ps-title, .ts-label { font: inherit; color: #cbd1e8; letter-spacing: .14em; }
+.bl-status, #run-seed { color: var(--mist); font: calc(var(--label) * .93) var(--reading); }
+#energy-pips::after { content: attr(data-value); color: #cef1ff; align-self: center; margin-left: .4em; }
+#passive-slots { top: 67vh; gap: 1vh; }
+.ps-row { gap: 1.1vh; }
+.ps-slot { width: min(8vh, 42%); height: 10.6vh; }
+.ps-slot.empty { background: #11132a77; border-color: #bdb2d45c; }
+.ps-plus { color: #8c8aab; }
+.ps-slot.filled img { height: 74%; }
+#top-status { min-width: 0; gap: 1.68vh; }
+.ts-diff { color: var(--gold); text-shadow: none; font-size: min(3.65vh, 2.68vw); }
+#pilot { color: var(--accent); letter-spacing: .17em; margin-bottom: 1vh; }
+.ts-num { color: #f1ebff; text-shadow: none; }
+.ts-coin { margin-left: auto; }
+.ts-wave-block { width: 100%; min-width: 0; gap: 1vh; }
+.ts-wave-num { color: #cad0eb; font: inherit; letter-spacing: .1em; }
+.ts-wave-bar { width: 100%; height: 4px; background: #beb3ee1a; }
+.ts-wave-fill { background: linear-gradient(90deg, var(--scene), var(--gold)); }
+#run-seed { top: 71vh; letter-spacing: .1em; }
+#pile-bar { bottom: 5vh; left: var(--inset); right: var(--inset); }
+#pile-bar .pv-btn, #deck-btn {
+  font: var(--label) var(--reading); color: #d3d2ec; text-align: left;
+  padding: .6em 0; border: 0; border-top: 1px solid var(--line); border-radius: 0;
+  background: transparent; width: var(--panel); display: flex; align-items: center; gap: .8em;
+}
+#deck-btn { bottom: 12vh; }
+.pv-btn b { margin-left: auto; }
+.pv-btn kbd { font: .85em var(--reading); color: var(--gold); letter-spacing: .06em; }
+#hand-area {
+  --card-w: min(11.8vh, 14vw);
+  inset: auto 0 0; width: auto; height: 12.5vh; transform: none; pointer-events: none;
+}
+#hand-area .hand-count {
+  position: fixed; left: var(--inset); bottom: 12.9vh; color: var(--mist); font: var(--label) var(--reading);
+}
+#hand-area .hand-root { position: absolute; inset: 0; min-height: 0; }
+#hand-area .card {
+  position: absolute; top: .95vh; left: calc(50% - var(--card-w) / 2);
+  width: var(--card-w); height: 14.8vh; cursor: none; transform-origin: 50% 45%;
+  background: #111225; border: 1px solid #887ca5; border-radius: 1vh;
+  box-shadow: 0 0 0 2px #100e22, 0 4px 18px #03040cdb;
+  transform: translate(calc(var(--offset) * 100%), calc(24% + var(--dip))) rotate(var(--angle));
+  transition: transform .21s cubic-bezier(.22,.74,.29,1), border-color .18s, box-shadow .2s;
+  animation: deal .26s ease-out;
+}
+@keyframes deal { from { opacity: 0; translate: 10vh 5vh; rotate: 16deg; } }
+#hand-area .card.selected {
+  transform: translate(calc(var(--offset) * 100%), 0) rotate(0);
+  border-color: #ffe0a5; box-shadow: 0 0 0 2px #392b27, 0 0 2vh #ffc96955;
+}
+#hand-area .card-art { height: 79%; }
+#hand-area .card:not(.selected) img { filter: brightness(.81) saturate(.84); }
+#hand-area .card-cost {
+  font: bold 1.65vh var(--reading); min-width: 2.6vh; height: 2.6vh;
+  padding: 0 .25em; width: auto; top: .48vh; left: .48vh;
+}
+#hand-area .card-art::after { height: 50%; background: linear-gradient(transparent,#0a0b1bec); }
+#hand-area .card-name {
+  position: absolute; top: 3.28vh; inset-inline: 0; padding: 0; text-align: center;
+  background: linear-gradient(90deg, transparent, #090a1bd9 22% 78%, transparent);
+  font: 1.48vh/1.4 var(--reading); color: #e6dff6; text-shadow: 0 1px 3px #000, 0 0 6px #08081b;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: top .2s;
+}
+#hand-area .selected .card-name { top: 8.36vh; color: var(--gold); }
+#hand-area .card-text { display: none; }
+@media (max-aspect-ratio: 5/4) {
+  #card-detail { font-size: min(1.68vh, 1.5vw); }
+  .ab-text { font-size: 1.23vw; }
+  #hand-area { --card-w: min(11.8vh, 12vw); }
+  #top-status { gap: 1.3vh; }
+}
+/* Q/E查看时战斗仍在进行，面板随侧栏宽度和窗口大小自动调整。 */
+#pile-viewer {
+  left: var(--inset); right: auto; bottom: 12vh; width: var(--panel);
+  font: var(--label)/1.55 var(--reading); border-color: var(--line); background: #0e1022fa;
+}
+#pile-viewer[data-anchor="right"] { right: var(--inset); left: auto; }
+#pile-bar .pv-btn.active, .pv-head { color: var(--gold); border-color: var(--line); }
+.pv-head { font-size: inherit; }
+.pv-card { overflow-wrap: anywhere; flex-shrink: 0; }
+/* 竖窗将主要资源放在上沿，避免侧栏侵入战场。 */
+@media (aspect-ratio < 1) {
+  :root { --panel: 44vw; --inset: 4vw; --label: min(3vw, 1.65vh); }
+  #stage .bf-title, #act-banner, #run-seed, #passive-slots, #deck-btn, #pile-bar,
+  #card-detail p, .equation, .key-hint, #top-status .ts-row:nth-child(n+5), .ts-wave-block { display: none; }
+  #top-status, #card-detail { top: 1vh; padding: .7vh 0; gap: .5vh; border: 0; }
+  #bottom-left { top: 14vh; }
+  #hand-area .hand-count { top: 10vh; bottom: auto; }
+  #pile-viewer { top: 0; bottom: auto; max-height: 20vh; }
+  #hand-area .card-name { font-size: 2.25vw; }
+  #hand-area .card-cost { font-size: 2.4vw; min-width: 4vw; height: 4vw; }
+}

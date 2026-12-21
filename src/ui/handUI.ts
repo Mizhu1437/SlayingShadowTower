@@ -15,7 +15,7 @@ import { resolveEffects } from '../core/cards/effects';
 export class HandUI {
   private readonly root: HTMLElement;
   private readonly cardEls: HTMLElement[] = [];
-  /** 手牌 N / 上限，贴在手牌区上方 */
+  /** 左栏手牌数与上限 */
   private readonly countEl: HTMLElement;
   private lastCountSig = '';
 
@@ -27,19 +27,33 @@ export class HandUI {
     this.root = document.createElement('div');
     this.root.className = 'hand-root';
 
-    // 能量与符卡已移到左下角（灵力 / 符卡图标排），
-    // 手牌区不再重复显示能量条。
-
-    // 手牌数量 / 上限，贴在手牌区正上方
     this.countEl = document.createElement('div');
     this.countEl.className = 'hand-count';
     host.appendChild(this.countEl);
 
     host.appendChild(this.root);
-
   }
 
-  /** 每帧调用；内部会判断是否需要重建 DOM */
+  reset(): void {
+    this.root.replaceChildren();
+    this.cardEls.length = 0;
+    this.lastSig = '';
+    this.lastSelected = -1;
+  }
+
+  /** 先摘出打出的那一张。连续两张同名卡也能保留正确的动画位置。 */
+  play(index: number): void {
+    const [el] = this.cardEls.splice(index, 1);
+    if (!el) return;
+    this.lastSig = '';
+    el.classList.remove('selected');
+    el.classList.add('leaving');
+    const anim = el.animate([
+      { opacity: 1 }, { opacity: 0, translate: '0 32%', scale: '.72', filter: 'brightness(2)' },
+    ], { duration: 180, easing: 'ease-out', fill: 'forwards' });
+    anim.onfinish = () => el.remove();
+  }
+
   deny(): void {
     this.cardEls[this.lastSelected]?.animate([
       { translate: '0' }, { translate: '-5px' }, { translate: '4px' }, { translate: '0' },
@@ -77,19 +91,23 @@ export class HandUI {
         : '<small>等待抽牌</small><p>移动躲避弹幕，X 可释放符卡。</p>';
     }
 
-    // 重建 DOM 时，选中态会随之丢失，所以必须把 lastSelected 一起失效，
-    // 否则下一次循环会误判"选中没变"而不重新上色。
     if (sig !== this.lastSig) {
-      this.rebuild(hand.map(c => ({ ...c, energy: world.cardCost(c.energy ?? 0) })));
+      this.syncCards(hand.map(c => ({ ...c, energy: world.cardCost(c.energy ?? 0) })));
       this.lastSig = sig;
-      this.lastSelected = -1;   // ← 关键：强制下一段重新应用选中态
+      this.lastSelected = -1;
     }
 
-    // 应用选中态（重建后必然执行一次）
     if (deck.selected !== this.lastSelected) {
-      for (let i = 0; i < this.cardEls.length; i++) {
-        this.cardEls[i]!.classList.toggle('selected', i === deck.selected);
-      }
+      this.cardEls.forEach((el, i) => {
+        const offset = i - (hand.length - 1) / 2;
+        const selected = i === deck.selected;
+        const side = Math.sign(i - deck.selected);
+        el.classList.toggle('selected', selected);
+        el.style.setProperty('--offset', String(offset * .75 + side * .28));
+        el.style.setProperty('--angle', `${offset * 6.5}deg`);
+        el.style.setProperty('--dip', `${offset ** 2 * 1.6}%`);
+        el.style.zIndex = String(selected ? 10 : i + 1);
+      });
       this.lastSelected = deck.selected;
     }
 
@@ -99,16 +117,18 @@ export class HandUI {
       this.lastCountSig = cnt;
       this.countEl.textContent = `手牌 ${cnt}`;
     }
-    // 能量与牌堆信息现在分别由「灵力」行与两个牌堆按钮承担，
-    // 手牌区下方那行旧提示已删除，避免与它们重复。
   }
 
-  private rebuild(hand: { id: string; name: string; type: string; energy?: number; text?: string }[]): void {
-    this.root.innerHTML = '';
-    this.cardEls.length = 0;
-
-    for (let i = 0; i < hand.length; i++) {
-      const c = hand[i]!;
+  private syncCards(hand: { id: string; name: string; type: string; energy?: number; text?: string }[]): void {
+    const pool = this.cardEls.splice(0);
+    for (const c of hand) {
+      const idx = pool.findIndex(el => el.dataset.id === c.id);
+      if (idx >= 0) {
+        const [el] = pool.splice(idx, 1);
+        el.querySelector('.card-cost')!.textContent = String(c.energy ?? 0);
+        this.cardEls.push(el);
+        continue;
+      }
       const el = document.createElement('div');
       el.className = 'card';
       el.dataset.id = c.id;
@@ -117,6 +137,8 @@ export class HandUI {
       const cost = c.type === 'active' ? (c.energy ?? 0) : -1;
 
       const artSrc = cardArt(c.id);
+      // 扇面宽度有限，长名只展示主标题，左栏保留完整名称与效果。
+      const shortName = c.name.split(' ')[0].replace(/「([^」]+)$/, '「$1」');
 
       el.innerHTML = `
         <div class="card-art">
@@ -124,13 +146,14 @@ export class HandUI {
                onerror="this.style.display='none'" />
           <div class="card-cost">${cost >= 0 ? cost : '被'}</div>
         </div>
-        <div class="card-name">${escapeHtml(c.name)}</div>
+        <div class="card-name">${escapeHtml(shortName)}</div>
         <div class="card-text">${escapeHtml(c.text ?? '')}</div>
       `;
 
       this.root.appendChild(el);
       this.cardEls.push(el);
     }
+    for (const el of pool) el.remove();
   }
 }
 

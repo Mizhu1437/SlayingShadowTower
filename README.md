@@ -79,12 +79,18 @@ pnpm dev
 3. 在首次自动抽牌前按C选中凤凰。左栏应显示单发直伤 `400 × 1.04 = 416`。按Z发射凤凰，消耗两点灵力。命中目标才会附加状态。
 4. 按Esc查看种子，选择重新开始可沿用本局种子。省略网址中的种子时，普通新局会重新生成种子。
 
+### 战斗画面
+
+横屏战场约占窗口高度的86%，判定仍用384×448逻辑坐标。底部手牌沿弧线展开，C切牌时仅选中牌抬起。长名称在手牌上简写，左栏显示全名、效果、费用和可计算的直伤。Q、E面板在两侧打开，查看时战斗继续，Tab打开总览会暂停。
+
+[背景渲染](src/render/stageBackdrop.ts)按深度投影[场景物件](src/render/scenery.ts)。同样的前进距离，近处物件在屏幕上移动得更快。四幕远景缓慢推近，使用固定遮罩保持弹幕对比度。若系统开启“减少动态效果”，场景会静止。
+
 ![机体选择](docs/shots/review-character.png)
 ![第一幕出牌前的伤害预览](docs/shots/review-battle.png)
 
-[标题](docs/shots/review-title.png) · [商店](docs/shots/review-shop.png) · [最终战](docs/shots/review-final-boss.png) · [结算](docs/shots/review-result.png)
+[满手牌](docs/shots/review-fan.png) · [镜廊](docs/shots/review-stage-2.png) · [浮晶](docs/shots/review-stage-3.png) · [标题](docs/shots/review-title.png) · [商店](docs/shots/review-shop.png) · [最终战](docs/shots/review-final-boss.png) · [结算](docs/shots/review-result.png)
 
-以上图片由浏览器回归脚本采集。商店及以后的截图启用了调试无敌、设置金币并加速推进，供检查界面和流程。
+以上图片由浏览器回归脚本采集。第一幕战斗开始后启用调试无敌，进店前设置金币并加速推进。满手牌和场景分幕图由画面测试单独布置。
 
 ## 测试与结果
 
@@ -96,19 +102,20 @@ pnpm build
 # 浏览器测试另需Chromium，未安装时先执行下一行
 pnpm exec playwright install chromium
 pnpm run test:e2e
+pnpm run test:visual --shots
 ```
 
-2026-12-20本地验证通过405个测试，涵盖4096颗敌弹中的最后一颗命中、连续1100次攻击回收、非法购买和同种子重开。浏览器回归自动启动并关闭开发服务，可附加 `--shots` 将截图输出到 `test-results/`。详见[验证条件与局限](docs/VERIFICATION.md)。
+2026-12-21本地验证通过405个测试，涵盖4096颗敌弹中的最后一颗命中、连续1100次攻击回收、非法购买和同种子重开。浏览器回归自动启动并关闭开发服务，可附加 `--shots` 将截图输出到 `test-results/`。详见[验证条件与局限](docs/VERIFICATION.md)。
 
 ## 局限与改进
 
 - 当前提供妹红和三套试验参数，四套共用立绘、战斗贴图与初始牌组。独立牌组、角色素材和专属符卡待定。
-- 波次支持击破或超时推进。四幕关底共用模板，第二、三幕缺少独立立绘。尚未进行真人全难度平衡验证。
+- 波次支持击破或超时推进。四幕关底共用模板，战斗两侧暂停展示立绘。尚未进行真人全难度平衡验证。
 - 无持久化存档，刷新页面会丢失进度。内容以TypeScript配置维护，无外部编辑器。
 
 ## 来源与 AI 使用声明
 
-- 项目作者确定了实时出牌、固定5秒节奏、手牌过载和美术方向，并决定先恢复测试、修复流程，再参与新牌与符卡设计。
+- 项目作者提出战场放大、背景持续移动与弧形手牌方案，确定了实时出牌、固定5秒节奏、手牌过载和美术方向，并决定先恢复测试、修复流程，再参与新牌与符卡设计。
 - DeepSeek参与主体实现、工具与文档整理。Codex参与代码复查、回归用例、故障修复、机体参数试验、界面与音效调整。这里的自动化数字来自工具运行，未将其计作作者手动试玩。协作素材见[协作记录](docs/AI-LOG.md)。
 - 东方Project的角色、设定来自上海爱丽丝幻乐团的作品，相关参考与同人说明见[世界观记录](docs/WORLD.md)。卡牌构筑玩法类似《杀戮尖塔》。项目美术包含AI生成后处理的角色、场景与像素素材，14种程序绘制卡面及9种[SVG纹章](src/ui/cardArt.ts)。音效由Web Audio实时合成。
 - TypeScript负责类型检查，Vite负责开发构建，PixiJS负责场景渲染，Vitest和Playwright分别用于逻辑与浏览器测试。依赖版本见[锁文件](pnpm-lock.yaml)，测试入口见[测试说明](tests/README.md)。

@@ -2320,80 +2320,9 @@
     /* 战场占位：宽度由 syncLayout 用 JS 设成真实的战场宽度 */
     .bf-gap { flex: 0 0 auto; }
 
-    /* 最外黑区：平时纯黑，Boss 战时立绘从这里浮现 */
-    .bf-edge {
-      flex: 0 0 38%;
-      background: #000;
-    }
-    .bf-left  .bf-edge { border-right: 1px solid rgba(122, 150, 200, 0.16); }
-    .bf-right .bf-edge { border-left:  1px solid rgba(122, 150, 200, 0.16); }
-
-    /*
-     * 装饰栏：固定的和风底纹，不随战斗滚动。
-     * 用 menu_pattern 平铺 + 一层竖向渐变压暗，
-     * 越靠近战场越亮，形成"向中间聚焦"的引导。
-     */
-    .bf-panel {
-      flex: 1 1 auto;
-      position: relative;   /* .bf-title 以它为锚点，否则会跑到屏幕正中 */
-      background:
-        linear-gradient(90deg,
-          rgba(3, 5, 10, 0.97) 0%,
-          rgba(4, 7, 14, 0.82) 55%,
-          rgba(6, 10, 20, 0.62) 100%),
-        url('/art/ui/menu_pattern.png') center / cover no-repeat;
-      background-blend-mode: normal;
-      border-right: 1px solid rgba(122, 150, 200, 0.14);
-    }
-    .bf-right .bf-panel {
-      background:
-        linear-gradient(270deg,
-          rgba(3, 5, 10, 0.97) 0%,
-          rgba(4, 7, 14, 0.82) 55%,
-          rgba(6, 10, 20, 0.62) 100%),
-        url('/art/ui/menu_pattern.png') center / cover no-repeat;
-      background-blend-mode: normal;
-      border-right: none;
-      border-left: 1px solid rgba(122, 150, 200, 0.14);
-    }
-
-
-    /* 侧栏里的作品标题：中文竖排，英文压在下面横排 */
-    .bf-title {
-      position: absolute;
-      top: 54px;
-      left: 50%;
-      transform: translateX(-50%);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 18px;
-      pointer-events: none;
-    }
-    .bf-title-cn {
-      writing-mode: vertical-rl;
-      font-family: "FZShuTi", "STXingkai", "KaiTi", "楷体", serif;
-      font-size: calc(34px * var(--ui-scale, 1));
-      letter-spacing: 12px;
-      line-height: 1;
-      background: linear-gradient(180deg, rgba(255, 240, 208, 0.5), rgba(214, 154, 78, 0.34));
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-      filter: drop-shadow(0 0 20px rgba(255, 180, 90, 0.18));
-    }
-    .bf-title-en {
-      writing-mode: horizontal-tb;
-      font-family: "Centaur", "Sitka Display", Georgia, serif;
-      font-style: italic;
-      font-size: calc(10px * var(--ui-scale, 1));
-      letter-spacing: 2px;
-      color: rgba(170, 150, 200, 0.34);
-    }
-
-
   </style>
   <link rel="stylesheet" href="/src/ui/theme.css">
+  <link rel="stylesheet" href="/src/ui/battle.css">
 </head>
 <body>
 
@@ -2406,31 +2335,17 @@
   </div>
 
   <div id="stage">
-    <!--
-      战斗外框：把屏幕分成「最外黑区 / 装饰栏 / 战斗区 / 装饰栏 / 最外黑区」五段。
-      最外两块平时是黑的，Boss 战时正好用来承接两侧立绘。
-    -->
-    <div id="battle-frame">
-      <div class="bf-left">
-        <div class="bf-edge"></div>
-        <div class="bf-panel">
-          <div class="bf-title">
-            <div class="bf-title-cn">東方戮影塔</div>
-            <div class="bf-title-en">Formless Barrage</div>
-          </div>
-        </div>
-      </div>
+    <div id="battle-frame" aria-hidden="true">
+      <div class="bf-left"></div>
       <div class="bf-gap"></div>
-      <div class="bf-right">
-        <div class="bf-panel"></div>
-        <div class="bf-edge"></div>
+      <div class="bf-right"></div>
+      <div class="bf-title">
+        <div class="bf-title-cn">東方戮影塔</div>
+        <div class="bf-title-en">Formless Barrage</div>
       </div>
     </div>
   </div>
 
-  <!-- 手牌与能量（DOM 实现，位于场地下方） -->
-
-  <!-- 左上：幕次横幅（借用 act_banner 素材，中央留白处写幕名） -->
   <div id="act-banner">
     <img class="ab-frame" id="act-banner-img" src="./art/ui/act_banner_1.png" alt="" />
     <div class="ab-text" id="act-name">第一幕　妖怪之山 · 流言</div>
@@ -2485,8 +2400,8 @@
   <div id="run-seed"></div>
   <div id="hand-area"></div>
 
-  <!-- 卡组按钮：贴在手牌数右侧 -->
-  <button id="deck-btn" class="pv-btn">卡组 <b id="pv-count-all">0</b></button>
+  <!-- 键盘操作提示 -->
+  <button id="deck-btn" class="pv-btn"><kbd>Tab</kbd> 卡组 <b id="pv-count-all">0</b></button>
 
   <!-- 隐藏数据源：fps 只用来看性能，不显示 -->
   <div id="hud-data" style="display:none">
