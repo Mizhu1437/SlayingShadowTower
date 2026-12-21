@@ -6,8 +6,7 @@
  *   - 逻辑测试可以不依赖 DOM 直接验证
  *   - 关掉控制台也不会残留半截状态
  *
- * 这些开关只在开发/调试时使用，正式发布的构建里
- * 通过 import.meta.env.PROD 决定是否允许开启（见 devConsole.ts）。
+ * 内置控制台在试玩版也可用，只有开发版会向window暴露World等对象。
  */
 
 export interface DebugFlags {

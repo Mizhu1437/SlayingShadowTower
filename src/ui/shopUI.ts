@@ -46,14 +46,15 @@ export class ShopUI {
           <span class="shop-coins">蜃銭 <b id="shop-coins">0</b></span>
         </div>
         <div class="shop-hint" id="shop-hint"></div>
-        <div class="shop-list" id="shop-list"></div>
+        <div class="shop-book">
+          <div class="shop-list" id="shop-list"></div>
+          <div class="shop-detail"></div>
+        </div>
         <div class="shop-remove hidden" id="shop-remove">
           <div class="shop-remove-title">选择一张要焚去的符</div>
           <div class="shop-remove-list" id="shop-remove-list"></div>
         </div>
-        <div class="shop-foot">
-          <span>方向键 选购　 Z / Enter 确认　 X 离开</span>
-        </div>
+        <div class="shop-foot"></div>
       </div>
     `;
 
@@ -116,7 +117,7 @@ export class ShopUI {
     if (!this.visible) return;
 
     // 签名：商品售出状态 + 钱 + 待选状态 + 卡组数量
-    const sig = shop.state.items.map((i) => (i.sold ? '1' : '0')).join('')
+    const sig = shop.state.visitCount + ':' + shop.state.items.map((i) => (i.sold ? '1' : '0')).join('')
       + `|${coins}|${pendingRemove ? 'R' : ''}|${allCards.length}`;
 
     if (!force && sig === this.lastSig) return;
@@ -124,18 +125,10 @@ export class ShopUI {
 
     this.coinEl.textContent = String(coins);
 
-    // 提示
-    if (pendingRemove) {
-      this.hintEl.textContent = '请从下方的牌组中选择一张移除';
-      this.hintEl.classList.add('warn');
-    } else {
-      this.hintEl.textContent = '';
-      this.hintEl.classList.remove('warn');
-    }
-
-    this.listEl.classList.toggle('hidden', pendingRemove);
-    this.root.querySelector('.shop-foot')!.textContent = pendingRemove
-      ? '方向键 选牌　 Z / Enter 确认焚符' : '方向键 选购　 Z / Enter 确认　 X 离开';
+    this.clearHint();
+    this.root.querySelector('.shop-book')!.toggleAttribute('hidden', pendingRemove);
+    this.root.querySelector('.shop-foot')!.innerHTML = pendingRemove
+      ? '<kbd>↑↓</kbd>选牌　<kbd>Z</kbd>焚符' : '<kbd>↑↓</kbd>选购　<kbd>Z</kbd>买下　<kbd>X</kbd>离开';
     // 商品列表
     this.listEl.innerHTML = '';
     for (const item of shop.state.items) {
@@ -157,10 +150,24 @@ export class ShopUI {
           if (!el.classList.contains('sold')) this.cb.onBuy(i);
         },
       }));
+      const detail = this.root.querySelector('.shop-detail')!;
+      const inspect = (index: number) => {
+        const item = shop.state.items[index];
+        if (!item) return;
+        const art = item.card ? cardArt(item.card.id) : null;
+        const seal = item.kind === 'remove_card' ? '焚' : item.kind === 'heal_life' ? '寿' : '符';
+        detail.innerHTML = `
+          ${art ? `<img src="${art}" alt="">` : `<div class="shop-seal">${seal}</div>`}
+          <h3>${item.name}</h3>
+          <p>${item.desc}</p>
+          ${item.card?.energy != null ? `<small>消耗 ${item.card.energy} 点灵力</small>` : ''}`;
+      };
       menuCursor.bind(items, {
+        onChange: inspect,
         initial: force ? 0 : menuCursor.currentIndex,
         onCancel: () => this.cb.onLeave(),
       });
+      inspect(menuCursor.currentIndex);
     }
 
     // 删卡面板
@@ -179,7 +186,7 @@ export class ShopUI {
         btn.className = `shop-remove-item ${card.type}`;
         btn.innerHTML = `
           <span class="sri-name">${card.name}${n > 1 ? ` ×${n}` : ''}</span>
-          <span class="sri-cost">${card.energy != null ? `${card.energy} 费` : '被动'}</span>
+          <span class="sri-cost">${card.energy != null ? `灵力 ${card.energy}` : '被动'}</span>
         `;
         this.removeListEl.appendChild(btn);
         // 键盘游标：Z 确认删除这张
@@ -204,20 +211,9 @@ export class ShopUI {
       restore_spell: '服务',
     };
 
-    // 卡牌要显示两个数字，含义完全不同，必须分清：
-    //   耗能 —— 打出这张牌要花多少能量（卡牌属性）
-    //   蜃銭 —— 买它要花多少钱（价格）
-    // 早期只显示了价格，玩家看不出这张牌费不费能量。
-    const energyBadge = item.card?.energy != null
-      ? `<div class="si-energy">${item.card.energy} 费</div>`
-      : '';
-
     el.innerHTML = `
-      ${item.card ? `<img class="shop-art" src="${cardArt(item.card.id)}" alt="">` : ''}
       <div class="si-kind">${kindLabel[item.kind] ?? ''}</div>
       <div class="si-name">${item.name}</div>
-      ${energyBadge}
-      <div class="si-desc">${item.desc}</div>
       <div class="si-price">${item.sold ? '已售出' : `${item.price} 蜃銭`}</div>
     `;
 

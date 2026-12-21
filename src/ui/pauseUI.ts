@@ -28,9 +28,9 @@ export class PauseUI {
     this.root.innerHTML = `
       <div class="p-blur"></div>
       <div class="p-panel">
-        <div class="p-fan"><span>游戏暂停</span></div>
+        <div class="p-fan"><span>暂停</span></div>
         <div class="p-menu" id="p-menu"></div>
-        <div class="p-help">C 切牌　Z 出牌　X 符卡　M 音效<br>Tab 卡组　Q / E 弃牌堆与抽牌堆<br><span id="p-seed"></span></div>
+        <div class="p-help"><kbd>↑↓</kbd>选择　<kbd>Z</kbd>决定　<kbd>Esc</kbd>继续<br><span id="p-seed"></span></div>
       </div>
     `;
     host.appendChild(this.root);
@@ -48,7 +48,7 @@ export class PauseUI {
     for (const [label, action] of menu) {
       const row = document.createElement('div');
       row.className = 'p-row';
-      row.innerHTML = `<span class="p-mark">▶</span><span>${label}</span>`;
+      row.innerHTML = `<span>${label}</span>`;
       box.appendChild(row);
       items.push({
         el: row,
@@ -66,7 +66,7 @@ export class PauseUI {
   }
 
   open(seed: number): void {
-    this.root.querySelector('#p-seed')!.textContent = `种子  ${seed}　·　重新开始沿用本局种子`;
+    this.root.querySelector('#p-seed')!.textContent = `种子　${seed}`;
     if (this.opened) return;
     this.opened = true;
     this.root.classList.remove('hidden');

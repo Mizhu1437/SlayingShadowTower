@@ -1,3 +1,4 @@
+import { cardArt } from './cardArt';
 /**
  * 卡组总览（Tab 打开的大面板）。
  *
@@ -29,7 +30,7 @@ export class DeckOverlay {
       <div class="deck-panel">
         <div class="deck-head">
           <span class="deck-title">卡组</span>
-          <span class="deck-close-hint">Tab / Esc 关闭</span>
+          <span class="deck-close-hint"><kbd>Tab</kbd>合上</span>
         </div>
         <div class="deck-stats" id="deck-stats"></div>
         <div class="deck-grid" id="deck-grid"></div>
@@ -91,7 +92,7 @@ export class DeckOverlay {
 
     this.statsEl.innerHTML = `
       <span>主动牌 <b>${totalActive}</b> 张 / ${actives.length} 种</span>
-      <span>平均费用 <b>${avgCost.toFixed(1)}</b></span>
+      <span>平均消耗 <b>${avgCost.toFixed(1)}</b></span>
       <span>被动槽 <b>${passiveCount}/${passiveSlots}</b></span>
     `;
 
@@ -113,11 +114,12 @@ export class DeckOverlay {
     const el = document.createElement('div');
     el.className = `deck-card ${kind}`;
     el.innerHTML = `
+      <img class="dc-art" src="${cardArt(card.id)}" alt="">
       <div class="dc-top">
         <span class="dc-name">${card.name}</span>
         ${n > 1 ? `<span class="dc-count">×${n}</span>` : ''}
       </div>
-      <div class="dc-cost">${card.energy != null ? `${card.energy} 费` : '被动'}</div>
+      <div class="dc-cost">${card.energy != null ? `灵力 ${card.energy}` : '被动'}</div>
       <div class="dc-text">${card.text ?? ''}</div>
     `;
     return el;

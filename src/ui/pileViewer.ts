@@ -1,18 +1,4 @@
-/**
- * 牌堆查看面板。
- *
- * 右下角三个按钮（牌堆 / 弃牌 / 卡组），点开查看具体卡牌。
- *
- * 为什么需要它：
- *   本作的牌组循环是核心机制（过载、洗回、删卡），
- *   但玩家看不到牌堆里有什么，就没法规划"这张该不该弃"。
- *   杀戮尖塔把这三个按钮放在显眼位置也是同样原因。
- *
- * 实现：面板内容按需重建，不每帧刷新。
- *   商店那边踩过"每帧重建导致点不动"的坑，
- *   这里只在打开或切换标签时构建一次。
- */
-
+/** Q查看弃牌堆，E查看抽牌堆。再次按相同的键收起，战斗继续。 */
 import type { Pile } from '../core/cards/pile';
 import type { CardDef } from '../core/cards/def';
 
@@ -54,7 +40,7 @@ export class PileViewer {
     this.root.innerHTML = `
       <div class="pv-head">
         <span class="pv-title" id="pv-title">抽牌堆</span>
-        <button class="pv-close" id="pv-close">×</button>
+        <span class="pv-close"></span>
       </div>
       <div class="pv-list" id="pv-list"></div>
     `;
@@ -62,9 +48,8 @@ export class PileViewer {
 
     this.listEl = this.root.querySelector('#pv-list')!;
     this.titleEl = this.root.querySelector('#pv-title')!;
-    // 关闭按钮只作为视觉提示；实际关闭靠再按一次 E / Q
 
-    // 右下角三个按钮
+    // 战场两侧的快捷键提示
     const bar = document.createElement('div');
     bar.id = 'pile-bar';
     bar.innerHTML = `
@@ -149,6 +134,8 @@ export class PileViewer {
   show(tab: Tab, pile?: Pile): void {
     this.open = true;
     this.tab = tab;
+    const key = tab === 'draw' ? 'E' : tab === 'discard' ? 'Q' : 'Tab';
+    this.root.querySelector('.pv-close')!.textContent = key + ' 收起';
 
     const src = pile ?? this.pileRef;
     if (src) {
@@ -209,7 +196,7 @@ export class PileViewer {
       el.className = `pv-card ${card.type}`;
       el.innerHTML = `
         <span class="pv-name">${card.name}${n > 1 ? ` ×${n}` : ''}</span>
-        <span class="pv-cost">${card.energy != null ? `${card.energy} 费` : '被动'}</span>
+        <span class="pv-cost">${card.energy != null ? `灵力 ${card.energy}` : '被动'}</span>
         <span class="pv-desc">${card.text ?? ''}</span>
       `;
       this.listEl.appendChild(el);

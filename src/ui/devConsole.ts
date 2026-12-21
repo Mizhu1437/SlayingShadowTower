@@ -82,7 +82,7 @@ const COMMANDS: Command[] = [
     run: (w, argv) => {
       const act = Number(argv[0]);
       const wave = Number(argv[1] ?? 1);
-      if (!Number.isFinite(act) || act < 1) {
+      if (!Number.isInteger(act) || act < 1 || !Number.isInteger(wave) || wave < 1) {
         return { ok: false, text: '用法：wave <幕> <波>，例如 wave 2 5' };
       }
       const ok = w.debugJumpToWave(act - 1, wave);
@@ -97,6 +97,7 @@ const COMMANDS: Command[] = [
     desc: '跳到商店（默认当前幕）',
     run: (w, argv) => {
       const act = argv[0] ? Number(argv[0]) - 1 : w.currentAct;
+      if (!Number.isInteger(act)) return { ok: false, text: '用法：shop 2' };
       const ok = w.debugJumpToShop(act);
       return ok
         ? { ok: true, text: `已跳到第 ${act + 1} 幕商店` }
@@ -109,7 +110,7 @@ const COMMANDS: Command[] = [
     desc: '从指定幕的第 1 波开始',
     run: (w, argv) => {
       const act = Number(argv[0]);
-      if (!Number.isFinite(act) || act < 1) {
+      if (!Number.isInteger(act) || act < 1) {
         return { ok: false, text: '用法：act <幕>' };
       }
       const ok = w.debugJumpToWave(act - 1, 1);
@@ -137,7 +138,7 @@ const COMMANDS: Command[] = [
     desc: '设置残机',
     run: (w, argv) => {
       const n = Number(argv[0]);
-      if (!Number.isFinite(n)) return { ok: false, text: '用法：lives 5' };
+      if (!Number.isSafeInteger(n)) return { ok: false, text: '用法：lives 5' };
       w.debugSetLives(n);
       return { ok: true, text: `残机设为 ${w.player.lives}` };
     },
@@ -179,7 +180,7 @@ const COMMANDS: Command[] = [
     desc: '抽牌（默认 1 张）',
     run: (w, argv) => {
       const n = argv[0] ? Number(argv[0]) : 1;
-      if (!Number.isFinite(n) || n < 1) {
+      if (!Number.isSafeInteger(n) || n < 1) {
         return { ok: false, text: '用法：draw [张数]，例如 draw 3' };
       }
       const before = w.deck.pile.handSize;
@@ -197,7 +198,7 @@ const COMMANDS: Command[] = [
     desc: '弃掉指定位置的牌（默认第 1 张，位置从 1 起）',
     run: (w, argv) => {
       const pos = argv[0] ? Number(argv[0]) : 1;
-      if (!Number.isFinite(pos) || pos < 1) {
+      if (!Number.isInteger(pos) || pos < 1) {
         return { ok: false, text: '用法：discard [位置]，例如 discard 2' };
       }
       const before = w.deck.pile.handSize;
@@ -276,6 +277,11 @@ const COMMANDS: Command[] = [
   },
 ];
 
+export function isConsoleKey(e: KeyboardEvent): boolean {
+  return !e.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey &&
+    (e.code === 'Backquote' || ['`', '~', '～', '·'].includes(e.key));
+}
+
 export class DevConsole {
   private root: HTMLElement;
   private inputEl: HTMLInputElement;
@@ -296,8 +302,8 @@ export class DevConsole {
     this.root.className = 'dev-console hidden';
     this.root.innerHTML = `
       <div class="dc-head">
-        <span>开发者控制台</span>
-        <span class="dc-hint">~ 关闭  ·  help 查看指令  ·  ↑↓ 历史</span>
+        <span>调试控制台</span>
+        <span class="dc-hint">↑↓ 历史　Esc 关闭</span>
       </div>
       <div class="dc-output" id="dc-output"></div>
       <div class="dc-input-row">
@@ -311,21 +317,14 @@ export class DevConsole {
     this.outputEl = this.root.querySelector('#dc-output')!;
 
     this.inputEl.addEventListener('keydown', (e) => {
-      // 反引号键必须在这里处理。
-      //
-      // 原因：这一行 stopPropagation 阻断了事件冒泡，
-      // 主程序挂在 window 上的 ~ 键监听器收不到 ——
-      // 于是"按 ~ 打开"能生效（焦点还在 body 上时），
-      // 但"按 ~ 关闭"永远失效（焦点已在输入框里）。
-      // 关闭必须由控制台自己接管。
-      if (e.key === '`' || e.key === '~' || e.code === 'Backquote') {
+      e.stopPropagation();
+      if (e.isComposing) return;
+      if (isConsoleKey(e)) {
         e.preventDefault();
-        e.stopPropagation();
-        this.hide();
+        if (!e.repeat) this.hide();
         return;
       }
-
-      e.stopPropagation();     // 其余按键也不让游戏收到
+      if (e.key === 'Tab') e.preventDefault();
       if (e.key === 'Enter') {
         this.submit(this.inputEl.value);
         this.inputEl.value = '';
@@ -340,7 +339,7 @@ export class DevConsole {
       }
     });
 
-    this.print('输入 help 查看可用指令。');
+    this.print('help  指令一览　　 status  本局状态　　 deck  牌堆');
   }
 
   get isOpen(): boolean {
@@ -351,6 +350,7 @@ export class DevConsole {
     if (this.open) return;
     this.open = true;
     this.root.classList.remove('hidden');
+    this.historyIndex = this.history.length;
     this.inputEl.focus();
     this.onToggle?.(true);
     // 自动滚动到底
@@ -362,6 +362,7 @@ export class DevConsole {
     this.open = false;
     this.root.classList.add('hidden');
     this.inputEl.blur();
+    this.inputEl.value = '';
     this.onToggle?.(false);
   }
 
@@ -373,8 +374,8 @@ export class DevConsole {
   private navigateHistory(dir: number): void {
     if (this.history.length === 0) return;
     this.historyIndex = Math.max(
-      -1,
-      Math.min(this.history.length - 1, this.historyIndex + (dir > 0 ? 1 : -1)),
+      0,
+      Math.min(this.history.length, this.historyIndex + (dir > 0 ? 1 : -1)),
     );
     this.inputEl.value = this.historyIndex >= 0
       ? this.history[this.historyIndex] ?? ''

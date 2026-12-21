@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 68" preserveAspectRatio="none">
+ <defs><linearGradient id="pigment"><stop stop-color="#b32930"/><stop offset=".53" stop-color="#9f2230"/><stop offset="1" stop-color="#982532" stop-opacity="0"/></linearGradient></defs>
+ <path fill="url(#pigment)" d="M11 21L7 18L65 12L44 12Q147 1 299 8L254 10L431 14L391 18L456 21L396 22L442 28L397 33L441 37L365 42L432 51L371 50L405 57Q279 45 144 56L167 57L14 65L31 61L3 61L8 54L4 54L15 47L1 50L13 43L5 42L13 36L8 37L17 29L5 30L28 22Z"/>
+ <path fill="url(#pigment)" d="M2 16L68 9L19 16ZM107 6L213 2L142 6ZM22 67L263 51L98 64ZM332 9L433 13L366 15ZM5 33L3 39L0 37Z"/>
+</svg>

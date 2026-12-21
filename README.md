@@ -23,6 +23,7 @@
 | Z / Enter、X / Esc | 菜单确认、返回。商店内方向键选购，Z购买，X离开 |
 | Tab、Q / E | 暂停查看卡组、查看弃牌堆或抽牌堆 |
 | Esc、M | 战斗暂停、切换音效 |
+| 飘号键（Esc下方） | 战斗或商店中打开调试控制台。再按一次或按Esc关闭 |
 | Z / X | 死亡时默认续关 / 放弃 |
 
 > 自机没有常驻射击。Z打出手牌，X消耗独立的符卡资源，清弹并造成伤害。
@@ -79,6 +80,12 @@ pnpm dev
 3. 在首次自动抽牌前按C选中凤凰。左栏应显示单发直伤 `400 × 1.04 = 416`。按Z发射凤凰，消耗两点灵力。命中目标才会附加状态。
 4. 按Esc查看种子，选择重新开始可沿用本局种子。省略网址中的种子时，普通新局会重新生成种子。
 
+### 快速查看不同场景
+
+进入战斗后按飘号键，可直接按或配合Shift。输入 `help` 查看指令，回车执行，上下键翻阅历史。输入 `wave 2 1` 可以从第二幕第一波开始，`shop 2` 可以查看第二幕商店。关闭控制台后恢复战斗。暂停菜单、卡组总览和焚符选牌期间请先完成当前操作。
+
+发布版同样提供这些单机调试指令。调试能改变本局资源及进度，正常试玩和难度评估请另开新局。
+
 ### 战斗画面
 
 横屏战场约占窗口高度的86%，判定仍用384×448逻辑坐标。底部手牌沿弧线展开，C切牌时仅选中牌抬起。长名称在手牌上简写，左栏显示全名、效果、费用和可计算的直伤。Q、E面板在两侧打开，查看时战斗继续，Tab打开总览会暂停。
@@ -88,7 +95,7 @@ pnpm dev
 ![机体选择](docs/shots/review-character.png)
 ![第一幕出牌前的伤害预览](docs/shots/review-battle.png)
 
-[满手牌](docs/shots/review-fan.png) · [镜廊](docs/shots/review-stage-2.png) · [浮晶](docs/shots/review-stage-3.png) · [标题](docs/shots/review-title.png) · [商店](docs/shots/review-shop.png) · [最终战](docs/shots/review-final-boss.png) · [结算](docs/shots/review-result.png)
+[满手牌](docs/shots/review-fan.png) · [镜廊](docs/shots/review-stage-2.png) · [浮晶](docs/shots/review-stage-3.png) · [标题](docs/shots/review-title.png) · [暂停](docs/shots/review-pause.png) · [商店](docs/shots/review-shop.png) · [控制台](docs/shots/review-console.png) · [最终战](docs/shots/review-final-boss.png) · [结算](docs/shots/review-result.png)
 
 以上图片由浏览器回归脚本采集。第一幕战斗开始后启用调试无敌，进店前设置金币并加速推进。满手牌和场景分幕图由画面测试单独布置。
 
@@ -103,9 +110,10 @@ pnpm build
 pnpm exec playwright install chromium
 pnpm run test:e2e
 pnpm run test:visual --shots
+pnpm run test:console  # 检查最近一次构建的dist
 ```
 
-2026-12-21本地验证通过405个测试，涵盖4096颗敌弹中的最后一颗命中、连续1100次攻击回收、非法购买和同种子重开。浏览器回归自动启动并关闭开发服务，可附加 `--shots` 将截图输出到 `test-results/`。详见[验证条件与局限](docs/VERIFICATION.md)。
+2026-12-21本地验证通过405个测试，涵盖4096颗敌弹中的最后一颗命中、连续1100次攻击回收、非法购买和同种子重开。浏览器回归自动启动并关闭本地服务，可附加 `--shots` 将截图输出到 `test-results/`。详见[验证条件与局限](docs/VERIFICATION.md)。
 
 ## 局限与改进
 
@@ -118,8 +126,9 @@ pnpm run test:visual --shots
 - 项目作者提出战场放大、背景持续移动与弧形手牌方案，确定了实时出牌、固定5秒节奏、手牌过载和美术方向，并决定先恢复测试、修复流程，再参与新牌与符卡设计。
 - DeepSeek参与主体实现、工具与文档整理。Codex参与代码复查、回归用例、故障修复、机体参数试验、界面与音效调整。这里的自动化数字来自工具运行，未将其计作作者手动试玩。协作素材见[协作记录](docs/AI-LOG.md)。
 - 东方Project的角色、设定来自上海爱丽丝幻乐团的作品，相关参考与同人说明见[世界观记录](docs/WORLD.md)。卡牌构筑玩法类似《杀戮尖塔》。项目美术包含AI生成后处理的角色、场景与像素素材，14种程序绘制卡面及9种[SVG纹章](src/ui/cardArt.ts)。音效由Web Audio实时合成。
+- 标题和菜单使用Ma Shan Zheng，说明和数字使用Noto Serif SC及系统字体。两套本地字库的来源、修改和许可见[字体说明](public/fonts/README.md)。Codex用SVG绘制了[彼岸花、印章与笔触等装饰](public/art/ornaments)。
 - TypeScript负责类型检查，Vite负责开发构建，PixiJS负责场景渲染，Vitest和Playwright分别用于逻辑与浏览器测试。依赖版本见[锁文件](pnpm-lock.yaml)，测试入口见[测试说明](tests/README.md)。
 
 ## 许可证
 
-本项目采用 [MIT License](LICENSE)。
+项目代码采用 [MIT License](LICENSE)。随附字体及其修改版适用各自的[SIL OFL 1.1](public/fonts/README.md)。

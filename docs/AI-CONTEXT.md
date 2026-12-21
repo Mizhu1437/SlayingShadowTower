@@ -544,8 +544,9 @@ export class DebugState {
 }
 ```
 
-- `src/ui/devConsole.ts` 按 `` ` `` / `~` 打开（`:321`），命令 `god` / `lockenergy` / `lockcoins`（`:47,57,67`）。**源码里没有任何 `import.meta.env.PROD` 门禁**，生产构建同样能用；`src/core/debug.ts:10` 的注释描述了一个不存在的机制。
-- e2e 通过 `window.__world` / `__fx` / `__pixiApp` / `__frame` 操作（`src/main.ts:981-985`）。
+- [调试控制台](../src/ui/devConsole.ts)在开发和发布构建都提供。战斗和商店可按飘号键打开，暂停、总览、焚符选牌期间禁用。打开时冻结战斗，输入框独占按键。不要用DEV开关包住键盘入口。
+- 仅开发版在window挂载 `__world`、`__fx`、`__pixiApp`、`__frame`。发布版使用 `pnpm run test:console` 通过键盘和DOM验证。
+- 界面新增汉字时按[字库说明](../public/fonts/README.md)更新本地字体。菜单和战斗样式分别见theme.css和battle.css。
 - `src/perf-main.ts` 是独立入口（`perf.html`），按键 `1`–`5` / `g` / `r` / `b` / `e` / `h`（`:230-271`）；**仓库里没有任何文件链接到 `perf.html`**，只能手输 URL。
 
 ## 六、已定稿规则与禁止事项

@@ -64,10 +64,15 @@ export class Input {
   };
 
   private readonly onBlur = () => {
-    // 失焦时清空，避免"按着方向键切窗口"导致自机一直漂
+    this.reset();
+  };
+
+  /** 焦点切入输入框时，同样不能保留上一帧的移动方向。 */
+  reset(): void {
     this.keys.left = this.keys.right = this.keys.up = this.keys.down = false;
     this.keys.focus = false;
-  };
+    this.clearPressed();
+  }
 
   attach(target: Window = window): void {
     target.addEventListener('keydown', this.onKeyDown);

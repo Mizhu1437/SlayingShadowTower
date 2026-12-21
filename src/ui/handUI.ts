@@ -85,10 +85,10 @@ export class HandUI {
       }
       const cost = world.cardCost(card?.energy ?? 0);
       this.detail.innerHTML = card
-        ? `<small>当前选牌　/　${cost} 灵力</small><h3>${escapeHtml(card.name)}</h3>
+        ? `<small>消耗 ${cost} 点灵力</small><h3>${escapeHtml(card.name)}</h3>
            <p>${escapeHtml(card.text ?? '')}</p>${line}
-           <div class="key-hint">C 切牌　 Z ${deck.energy.canPay(cost) ? '出牌' : '灵力不足'}</div>`
-        : '<small>等待抽牌</small><p>移动躲避弹幕，X 可释放符卡。</p>';
+           <div class="key-hint"><kbd>C</kbd>切牌　${deck.energy.canPay(cost) ? '<kbd>Z</kbd>出牌' : '灵力不足'}</div>`
+        : '<small>等待抽牌</small><p><kbd>X</kbd>符卡</p>';
     }
 
     if (sig !== this.lastSig) {

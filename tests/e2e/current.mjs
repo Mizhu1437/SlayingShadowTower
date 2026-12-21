@@ -38,7 +38,9 @@ try {
   await press('ArrowLeft');
   await snap('character');
   await press('z');
-  await wait(() => window.__world.phase === 'playing');
+  // 载入首战时Chromium可能还在初始化图形管线，等新局过场结束再操作。
+  await p.waitForFunction(() => window.__world.phase === 'playing' &&
+    !document.querySelector('#fade.on'), undefined, { timeout: 30000 });
   assert.equal(await p.evaluate(() => window.__world.character.id), 'type-c');
   await press('Escape');
   await p.waitForSelector('#pause-screen:not(.hidden)');
@@ -50,6 +52,24 @@ try {
   assert.deepEqual(await p.evaluate(() => [window.__world.seed, window.__world.character.id]), [20261026, 'type-c']);
   // 截图等待期间自机停在弹道上。将按键检查与MISS后的禁用窗口隔离。
   await p.evaluate(() => window.__world.debug.set('invincible', true));
+  // 打开控制台时松开方向键，输入命令不能消耗手牌或符卡，退出也不应漂移。
+  await p.keyboard.down('ArrowRight');
+  await press('Backquote');
+  await p.waitForSelector('#dc-input:focus');
+  await p.keyboard.up('ArrowRight');
+  const state = () => p.evaluate(() => {
+    const w = window.__world;
+    return [w.elapsedSeconds, w.player.x, w.spell.cards, w.deck.pile.handSize];
+  });
+  const frozen = await state();
+  await p.keyboard.type('zx');
+  await press('Tab');
+  await press('ArrowUp');
+  await p.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  assert.deepEqual(await state(), frozen);
+  await press('Escape');
+  await p.waitForFunction(t => window.__world.elapsedSeconds > t, frozen[0]);
+  assert.deepEqual((await state()).slice(1), frozen.slice(1));
   await press('c');
   await wait(() => window.__world.deck.selected === 1);
   await wait(() => window.__world.aliveEnemyCount >= 2);

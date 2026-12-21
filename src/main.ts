@@ -16,7 +16,7 @@ import { FrameStage } from './render/frameStage';
 import { computeLayout } from './ui/layout';
 import { HandUI } from './ui/handUI';
 import { ShopUI } from './ui/shopUI';
-import { DevConsole } from './ui/devConsole';
+import { DevConsole, isConsoleKey } from './ui/devConsole';
 import { PileViewer } from './ui/pileViewer';
 import { DeckOverlay } from './ui/deckOverlay';
 import { PassiveSlotsUI } from './ui/passiveSlotsUI';
@@ -286,27 +286,17 @@ async function main() {
     }
   }
 
-  // 开发者控制台：按 ~ 打开
-  let consoleOpen = false;
+  // 单机游戏保留内置指令。开发版专用的对象引用仍由末尾的DEV分支控制。
   const devConsole = new DevConsole(document.body, world, (open) => {
-    consoleOpen = open;
+    input.reset();
+    if (open) pileViewer.hide();
   });
-
-  window.addEventListener('keydown', (e) => {
-    if (!import.meta.env.DEV || !gameStarted || paused || deckOverlay.isOpen) return;
-    // 反引号键：不同键盘布局的 key 值可能是 ` 或 ~
-    if (e.key === '`' || e.key === '~' || e.code === 'Backquote') {
-      // 不能因为焦点在输入框里就跳过：
-      // 控制台打开时焦点总在它自己的输入框上，那样就永远关不掉。
-      // 只排除"其他"输入框（将来可能加搜索框之类）。
-      const el = e.target as HTMLElement | null;
-      const isConsoleInput = el?.id === 'dc-input';
-      const inOtherInput = (el?.tagName === 'INPUT' || el?.tagName === 'TEXTAREA')
-        && !isConsoleInput;
-      if (inOtherInput) return;
-      e.preventDefault();
-      devConsole.toggle();
-    }
+  window.addEventListener('keydown', e => {
+    if (!isConsoleKey(e) || !gameStarted || paused || deckOverlay.isOpen) return;
+    if (!devConsole.isOpen && world.phase !== 'playing' && world.phase !== 'shop') return;
+    if (world.pendingRemoveCard || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    e.preventDefault();
+    if (!e.repeat) devConsole.toggle();
   });
 
   let shopHint = '';
@@ -352,6 +342,10 @@ async function main() {
     if (sig === lastLivesSig) return;
     lastLivesSig = sig;
 
+    if (stars > 5) {
+      hudLivesRow.textContent = `♥ × ${stars}`;
+      return;
+    }
     hudLivesRow.innerHTML = '';
     for (let i = 0; i < stars; i++) {
       const d = document.createElement('div');
@@ -508,7 +502,7 @@ async function main() {
 
   window.addEventListener('keydown', (e) => {
     sfx.unlock();
-    if (consoleOpen || e.repeat) return;
+    if (devConsole.isOpen || e.repeat) return;
     if (e.key.toLowerCase() === 'm') sfx.toggleMute();
     if (paused) return;
     if (deckOverlay.isOpen && e.key === 'Escape') {
@@ -546,7 +540,7 @@ async function main() {
     }
 
     // 控制台打开时冻结游戏输入，避免打字时自机乱跑
-    if (consoleOpen) {
+    if (devConsole.isOpen) {
       world.input = { dx: 0, dy: 0, focus: false };
       input.clearPressed();
       renderer.render(world, 0);
@@ -653,13 +647,13 @@ async function main() {
       let txt = '';
       let warn = false;
       if (world.deck.paused) {
-        txt = `过载 · 停顿 ${world.deck.pauseLeft.toFixed(1)}s`;
+        txt = `过载　停抽${world.deck.pauseLeft.toFixed(1)}秒`;
         warn = true;
       } else if (e.full) {
-        txt = '能量已满';
+        txt = '灵力已满';
       } else {
         const remain = (1 - e.progress) * e.interval;
-        txt = `下一点 ${remain.toFixed(1)}s`;
+        txt = `${remain.toFixed(1)}秒后回复1点`;
       }
       if (txt !== lastBlStatus) {
         lastBlStatus = txt;

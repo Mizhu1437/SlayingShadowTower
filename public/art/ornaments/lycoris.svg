@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 620 460">
+ <defs>
+  <linearGradient id="petal" x1="0" y1="1" x2=".72" y2="0"><stop stop-color="#66203c"/><stop offset=".55" stop-color="#c93149"/><stop offset="1" stop-color="#ff8b66"/></linearGradient>
+  <linearGradient id="stem" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#100f23"/><stop offset="1" stop-color="#b64052"/></linearGradient>
+  <g id="lobe">
+   <path fill="url(#petal)" d="M-2 0Q13-10 25-43C35-71 58-76 62-58Q56-68 45-58Q41-49 35-51Q30-39 24-37Q16-11-2 0M0 0Q31-29 51-34Q60-40 68-37C85-40 88-24 83-21Q84-30 77-29Q68-27 61-31Q58-24 45-27Q14-12 0 0M1 2Q39-18 60-14C79-8 79 11 71 17Q75 0 60 0Q54 0 51-6Q20-9 1 2"/>
+   <path fill="none" stroke="#ef7762" stroke-width=".95" d="M0 0Q21-25 39-80M0 0Q54-58 98-43M1 0Q41-34 78-79M-1 0Q35-42 58-87M0 0Q48-29 94-6"/>
+   <path stroke="#ffc597" stroke-width="2" stroke-linecap="round" d="M36-80L41-81M98-45L98-41M76-80L80-78M56-88L60-86M95-8L94-4"/>
+  </g>
+  <g id="bloom">
+   <use xlink:href="#lobe" transform="rotate(-80) scale(.78)"/>
+   <use xlink:href="#lobe" transform="rotate(22) scale(-.92 .92)"/>
+   <use xlink:href="#lobe" transform="rotate(-13) scale(1 .93)"/>
+   <use xlink:href="#lobe" transform="rotate(41) scale(.86 .74)"/>
+   <use xlink:href="#lobe" transform="rotate(-40) scale(-1 .70)"/>
+   <use xlink:href="#lobe" transform="rotate(-24) scale(.52)"/>
+  </g>
+ </defs>
+ <g fill="none" stroke="url(#stem)" stroke-width="5">
+  <path d="M331 501Q353 292 281 251M384 480Q441 327 464 150M505 500Q499 374 567 311M140 476Q147 448 121 390M567 558Q578 279 637 213"/>
+ </g>
+ <g opacity=".46"><use xlink:href="#bloom" transform="translate(281 251) rotate(-14) scale(.92)"/><use xlink:href="#bloom" transform="translate(121 390) rotate(-20) scale(.56)"/></g>
+ <use xlink:href="#bloom" transform="translate(464 150) rotate(11) scale(1.34)"/>
+ <use xlink:href="#bloom" transform="translate(567 311) rotate(16) scale(1.15)"/>
+ <g fill="#9e2c44">
+  <path d="M315 130Q287 131 280 113Q298 127 315 130M120 196Q103 174 78 183Q105 182 120 196M380 29Q356 13 340 15Q359 22 380 29M55 287Q33 289 21 301Q39 296 55 287M460 355Q477 347 494 331Q475 335 460 355"/>
+ </g>
+</svg>

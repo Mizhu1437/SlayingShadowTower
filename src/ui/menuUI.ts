@@ -2,8 +2,7 @@ import { cardArt } from './cardArt';
 /**
  * 游戏外流程界面：标题 → 难度 → 机体 → 对局 → 结算。
  *
- * 排版参考东方同人作品《东方幕华祭》：
- *   标题用书法大字压在上方，菜单是居中的垂直黑色横带；
+ *   标题为手写字标，菜单以朱色笔触标出焦点。
  *   难度是横向轮播，当前难度居中放大、两侧露出相邻项；
  *   机体是左立绘 + 右属性表。
  *
@@ -90,23 +89,24 @@ export class MenuUI {
     const el = document.createElement('div');
     el.className = 'sc sc-title';
 
-    // 菜单用英文，与东方正作的标题界面一致
+    // 中文作主标，英文作副题
     const menu: Array<[string, string, () => void]> = [
       ['Start', '开始游戏', () => this.show('difficulty')],
-      ['Codex', '百科大全', () => this.show('library')],
-      ['Manual', '手册', () => this.show('manual')],
-      ['Option', '选项', () => this.show('options')],
+      ['Codex', '符札图鉴', () => this.show('library')],
+      ['Manual', '操作手册', () => this.show('manual')],
+      ['Options', '游戏选项', () => this.show('options')],
     ];
 
     el.innerHTML = `
+      <div class="falling" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
       <div class="t-wrap">
         <div class="t-logo">
-          <div class="t-main">東方戮影塔</div>
-          <div class="t-en">〜 Formless Barrage 〜</div>
+          <h1 class="t-main" aria-label="東方戮影塔"><span class="east">東</span><span>方</span><span>戮</span><span>影</span><span>塔</span></h1>
+          <div class="t-en">Formless Barrage</div>
         </div>
         <div class="t-menu" id="t-menu"></div>
-        <div class="keys">↑ ↓ 选择　 Z 确认　 X 返回</div>
-        <div class="credit">本作品是东方 Project 的二次创作。</div>
+        <div class="keys"><kbd>↑↓</kbd>选择　<kbd>Z</kbd>决定</div>
+        <div class="credit">东方 Project 同人作品</div>
       </div>
     `;
 
@@ -116,11 +116,7 @@ export class MenuUI {
     for (const [en, cn, action] of menu) {
       const row = document.createElement('div');
       row.className = 'm-row';
-      // 英文主标签 + 右侧小号中文，既保持正作观感又不丢可读性
-      row.innerHTML =
-        `<span class="m-mark">▶</span>` +
-        `<span class="m-label">${en}</span>` +
-        `<span class="m-sub">${cn}</span>`;
+      row.innerHTML = `<span class="m-label">${cn}</span><span class="m-sub">${en}</span>`;
       box.appendChild(row);
       items.push({ el: row, onConfirm: action });
     }
@@ -139,7 +135,7 @@ export class MenuUI {
     const el = document.createElement('div');
     el.className = 'sc sc-diff';
     el.innerHTML = `
-      <div class="d-head"><span class="d-title">难 度 选 择</span></div>
+      <div class="d-head"><span class="d-title">难度选择</span></div>
       <div class="d-stage">
         <div class="d-arrow d-prev">◀</div>
         <div class="d-center">
@@ -220,16 +216,11 @@ export class MenuUI {
     const prev = DIFFICULTIES[DIFFICULTY_ORDER[(idx - 1 + n) % n]!].name;
     const next = DIFFICULTIES[DIFFICULTY_ORDER[(idx + 1) % n]!].name;
     const arrows = this.diffEl.querySelectorAll('.d-arrow');
-    arrows[0]!.textContent = `◀ ${prev}`;
-    arrows[1]!.textContent = `${next} ▶`;
+    arrows[0]!.textContent = `‹　${prev}`;
+    arrows[1]!.textContent = `${next}　›`;
 
-    const tips: Record<DifficultyId, string> = {
-      easy: '适合没接触过 STG 的玩家',
-      normal: '非常标准的体验',
-      hard: '颇具挑战的尝试',
-      lunatic: '高密度弹幕，补给更加稀缺',
-    };
-    this.diffEl.querySelector('#d-foot')!.textContent = `${tips[this.difficulty]}　 ·　 ← → 切换　 Z 确认`;
+    this.diffEl.querySelector('#d-foot')!.innerHTML =
+      '<kbd>←→</kbd>难度　<kbd>Z</kbd>决定　<kbd>X</kbd>返回';
   }
 
   // ─────────────────────────────────────────────
@@ -290,23 +281,28 @@ export class MenuUI {
       <div class="c-deck-title">初始牌组　·　${c.deck.length}张</div>
       <div class="c-deck">${[...counts].map(([id, n]) =>
         `<span><img src="${cardArt(id)}" alt="">× ${n}</span>`).join('')}</div>
-      <div class="c-note">${c.id === 'mokou' ? 'C 切换手牌，Z 打出选中牌。' : '试验机暂用妹红的立绘、战斗贴图与牌组。'}</div>`;
-    this.charEl.querySelector('#c-foot')!.textContent =
-      `${DIFFICULTIES[this.difficulty].name}　 ·　 ← → 切换机体　 Z 出发　 X 返回`;
+      <div class="c-note">${c.id === 'mokou' ? '' : '试验机　沿用妹红的外观与初始牌组'}</div>`;
+    this.charEl.querySelector('#c-foot')!.innerHTML =
+      '<kbd>←→</kbd>机体　<kbd>Z</kbd>出发　<kbd>X</kbd>返回';
   }
 
   // ④ 百科大全（卡牌一览）
   // ─────────────────────────────────────────────
   private buildLibrary(): HTMLElement {
+    const tags: Record<string, string> = {
+      damage: '伤害', sustained: '持续', defense: '防御', clear: '清弹', pierce: '贯穿',
+      debuff: '弱化', energy: '灵力', spell: '符卡', draw: '抽牌', economy: '蜃銭',
+      control: '控制', aoe: '全体', heal: '回复', conditional: '条件',
+    };
     const el = document.createElement('div');
     el.className = 'sc sc-lib';
     el.innerHTML = `
-      <div class="l-head"><span class="l-title">百 科 大 全</span></div>
+      <div class="l-head"><span class="l-title">符札图鉴</span></div>
       <div class="l-body">
         <div class="l-list" id="l-list"></div>
         <div class="l-detail" id="l-detail"></div>
       </div>
-      <div class="l-foot">↑↓ 浏览　X 返回</div>
+      <div class="l-foot"><kbd>↑↓</kbd>翻阅　<kbd>X</kbd>返回</div>
     `;
 
     const cards = [...new Map(ALL_CARDS.map(c => [c.id.replace(/_\d+$/, ''), c])).values()];
@@ -326,7 +322,7 @@ export class MenuUI {
           </span>
           <div class="l-item-text">
             <div class="l-item-name">${c.name}</div>
-            <div class="l-item-meta">${c.type === 'active' ? `${c.energy} 费` : '被动'}　${c.price} 蜃銭</div>
+            <div class="l-item-meta">${c.type === 'active' ? `灵力 ${c.energy}` : '被动'}　${c.price} 蜃銭</div>
           </div>
         `;
         list.appendChild(row);
@@ -345,7 +341,7 @@ export class MenuUI {
           </div>
           <div class="l-d-name">${c.name}</div>
           <div class="l-d-text">${c.text}</div>
-          <div class="l-d-tags">${(c.tags ?? []).map((t) => `<span>${t}</span>`).join('')}</div>
+          <div class="l-d-tags">${(c.tags ?? []).map((t) => `<span>${tags[t] ?? t}</span>`).join('')}</div>
         `;
       };
 
@@ -366,7 +362,7 @@ export class MenuUI {
     const el = document.createElement('div');
     el.className = 'sc sc-manual';
     el.innerHTML = `
-      <div class="m-head"><span>手　册</span></div>
+      <div class="m-head"><span>操作手册</span></div>
       <div class="m-body">
         <div class="m-sec">
           <div class="m-sec-title">操作</div>
@@ -379,20 +375,21 @@ export class MenuUI {
             <div><kbd>E</kbd> / <kbd>Q</kbd> 查看抽牌堆 / 弃牌堆</div>
             <div><kbd>Tab</kbd> 卡组总览</div>
             <div><kbd>Esc</kbd> 暂停</div>
+            <div><kbd>M</kbd> 音效</div>
+            <div><kbd>~</kbd> 调试控制台</div>
           </div>
         </div>
         <div class="m-sec">
           <div class="m-sec-title">规则</div>
           <div class="m-rules">
-            自机没有自动射击。Z 出牌攻击，X 消耗符卡清屏并造成伤害。<br>
-            手牌上限 6 张，每 5 秒抽 1 张；满手再抽1张时弃掉手牌，重抽4张并暂停抽牌15秒。<br>
-            能量上限 3，每 5 秒回复 1 点。<br>
-            中弹后先进入决死窗口，按 X 可消耗符卡救场。<br>
+            用Z出牌攻击。中弹的一瞬间按X，可以消耗一张符卡救场。<br>
+            每5秒抽1张牌。已有6张时再自动抽牌，会弃掉整手牌，重抽4张并停抽15秒。<br>
+            灵力上限为3，每5秒回复1点。过载期间照常回复。<br>
             残机耗尽可续关，但成绩会记入续关次数。
           </div>
         </div>
       </div>
-      <div class="m-foot">X 返回</div>
+      <div class="m-foot"><kbd>X</kbd>返回</div>
     `;
 
     this.menuBindings.set('manual', () => {
@@ -411,14 +408,12 @@ export class MenuUI {
     const el = document.createElement('div');
     el.className = 'sc sc-opts';
     el.innerHTML = `
-      <div class="o-head"><span>选　项</span></div>
+      <div class="o-head"><span>游戏选项</span></div>
       <div class="o-body">
-        <div class="o-row focused"><span class="o-k">显示判定点</span><span class="o-v">按住 Shift 时</span></div>
-        <div class="o-row"><span class="o-k">鼠标指针</span><span class="o-v">已隐藏（纯键盘操作）</span></div>
-        <div class="o-row"><span class="o-k">画面比例</span><span class="o-v">16 : 9</span></div>
-        <div class="o-note"><span id="sound-state"></span>　按 M 切换音效</div>
+        <div class="o-row"><span class="o-k">音效</span><span class="o-v" id="sound-state"></span></div>
+        <div class="o-note"><kbd>M</kbd>切换音效</div>
       </div>
-      <div class="o-foot">X 返回</div>
+      <div class="o-foot"><kbd>X</kbd>返回</div>
     `;
 
     this.menuBindings.set('options', () => {
@@ -438,7 +433,7 @@ export class MenuUI {
     el.className = 'sc sc-result';
     el.innerHTML = `
       <div class="r-wrap">
-        <div class="r-head"><span>对 局 结 算</span></div>
+        <div class="r-head"><span>对局结算</span></div>
         <div class="r-panel">
           <div class="r-grade" id="r-grade">A</div>
           <div class="r-label" id="r-label">通关</div>
