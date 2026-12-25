@@ -1,3 +1,4 @@
+import { prefs, savePrefs } from './preferences';
 import { Rng } from '../core/rng';
 /**
  * 音效。
@@ -14,7 +15,50 @@ type Wave = OscillatorType;
 class Sfx {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
-  private muted = false;
+  private get muted() { return prefs.muted; }
+  private music: GainNode | null = null;
+  private nextBeat = 0;
+  private beat = 0;
+  private silent = false;
+
+  constructor() {
+    window.addEventListener('tower-options', () => this.mix());
+    document.addEventListener('visibilitychange', () => this.mix());
+  }
+
+  private mix() {
+    if (!this.ctx || !this.master || !this.music) return;
+    const off = document.hidden || this.silent;
+    this.master.gain.setTargetAtTime(off || prefs.muted ? 0 : .003 * prefs.sound, this.ctx.currentTime, .025);
+    this.music.gain.setTargetAtTime(off ? 0 : .0019 * prefs.music, this.ctx.currentTime, .08);
+  }
+  silence(value: boolean) { this.silent = value; this.mix(); }
+
+  // 以音频时钟提前排好下一拍，避免浏览器渲染卡顿拉长音符。
+  private schedule() {
+    const ctx = this.ctx;
+    if (!ctx || !this.music || document.hidden || this.silent || !prefs.music) return;
+    const motif = [0, 7, 14, 19, 16, 14, 7, 9, 0, 7, 12, 16, 14, 9, 7, 2];
+    const roots = [0, -3, -5, -7, 0, -3, -8, -7];
+    this.nextBeat = Math.max(this.nextBeat, ctx.currentTime + .02);
+    while (this.nextBeat < ctx.currentTime + .46) {
+      const b = this.beat++;
+      const root = roots[Math.floor(b / 8) % roots.length]!;
+      const bell = (pitch: number, strength: number, dur: number) => {
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        const at = this.nextBeat;
+        osc.frequency.value = 146.83 * 2 ** (pitch / 12);
+        gain.gain.setValueAtTime(0, at);
+        gain.gain.linearRampToValueAtTime(strength, at + .027);
+        gain.gain.exponentialRampToValueAtTime(.0001, at + dur);
+        osc.connect(gain).connect(this.music!);
+        osc.start(at); osc.stop(at + dur);
+      };
+      if (b % 8 === 0) { bell(root - 12, .48, 4); bell(root + 7, .21, 3.7); }
+      if (b % 8 !== 7) bell(root + motif[b % 16]! + 12, b % 2 ? .15 : .33, 1.75);
+      this.nextBeat += .36;
+    }
+  }
 
   /** 必须由真实用户手势调用一次 */
   unlock(): void {
@@ -31,25 +75,37 @@ class Sfx {
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.22;   // 总体音量压得比较低，避免刺耳
       this.master.connect(this.ctx.destination);
+      this.music = this.ctx.createGain();
+      this.music.gain.value = this.master.gain.value = 0;
+      this.music.connect(this.ctx.destination);
+      this.mix();
+      this.schedule();
+      window.setInterval(() => this.schedule(), 175);
     } catch {
       this.ctx = null;
     }
   }
 
   setMuted(v: boolean): void {
-    this.muted = v;
-    if (this.master) this.master.gain.value = v ? 0 : 0.22;
+    prefs.muted = v;
+    savePrefs();
   }
+  private lastGraze = -1;
+  graze() {
+    if (!this.ctx || this.ctx.currentTime - this.lastGraze < .075) return;
+    this.lastGraze = this.ctx.currentTime;
+    this.rustle(7100, .09, .32);
+    this.tone(1900, .08, 'sine', 2750, .08);
+  }
+  arrival(boss = false) {
+    this.tone(boss ? 110 : 440, .5, 'triangle', undefined, .18);
+    this.tone(boss ? 165 : 660, .55, 'sine', undefined, .15, .095);
+  }
+  clear() {
+    [440, 660, 880, 988, 1320].forEach((hz,i) => this.tone(hz, 1, 'sine', undefined, .24, i*.12));
+  }
+  recover() { this.tone(680, .27, 'sine', 1020, .13); }
 
-  /**
-   * 一个音。
-   *
-   * @param freq    起始频率
-   * @param dur     时长（秒）
-   * @param wave    波形
-   * @param toFreq  结束频率（做滑音，省略则保持）
-   * @param vol     音量
-   */
   private tone(
     freq: number,
     dur: number,
@@ -83,16 +139,8 @@ class Sfx {
 
   toggleMute(): void {
     this.setMuted(!this.muted);
-    this.syncLabel();
     this.move();
   }
-
-  syncLabel(): void {
-    const el = document.getElementById('sound-state');
-    if (el) el.textContent = this.muted ? '已静音' : '音效开启';
-  }
-
-  // 短促的滤波噪声模拟纸张、碎裂和风压，同一缓冲区可反复使用。
   private noise?: AudioBuffer;
   private rustle(hz: number, length: number, volume: number): void {
     const ctx = this.ctx;

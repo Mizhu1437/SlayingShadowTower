@@ -29,6 +29,7 @@ export interface RunStats {
   score: number;
   /** 击破数 */
   kills: number;
+  graze?: number;
   /** 剩余蜃銭 */
   coins: number;
   /** 到达第几幕（1–4） */

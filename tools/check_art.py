@@ -50,6 +50,11 @@ for _act in range(1, 5):
     SPEC[f"stages/act{_act}_near.png"] = (STAGES_W, STAGES_H, True)
     SPEC[f"stages/act{_act}_overlay.png"] = (OVERLAY_W, OVERLAY_H, True)
 
+# 新版透视场景使用完整的单幅原画，无需上下拼接。
+SPEC["mirage/title.webp"] = (1672, 941, False)
+for _act in range(1, 5):
+    SPEC[f"mirage/act{_act}.webp"] = (768, 1024, False) if _act == 3 else (1024, 1536, False)
+
 # UI 元素（必须透明）
 SPEC["ui/coin_icon.png"] = (30, 30, True)
 SPEC["ui/energy_full.png"] = (34, 34, True)

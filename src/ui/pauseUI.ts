@@ -69,7 +69,7 @@ export class PauseUI {
     this.root.querySelector('#p-seed')!.textContent = `种子　${seed}`;
     if (this.opened) return;
     this.opened = true;
-    this.root.classList.remove('hidden');
+    this.root.classList.remove('hidden', 'closing');
     menuCursor.bind(this.items, {
       onCancel: () => this.onAction('resume'),
     });
@@ -78,7 +78,10 @@ export class PauseUI {
   close(): void {
     if (!this.opened) return;
     this.opened = false;
-    this.root.classList.add('hidden');
+    this.root.classList.add('closing');
+    window.setTimeout(() => {
+      if (!this.opened) this.root.classList.add('hidden');
+    }, 180);
     menuCursor.unbind();
   }
 }

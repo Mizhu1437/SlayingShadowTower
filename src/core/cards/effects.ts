@@ -103,7 +103,7 @@ export function executeEffects(
       }
       case 'gain_coin': {
         const got = ctx.gainCoin(e.value);
-        log.push({ op: e.op, detail: `蜃銭 +${got}` });
+        log.push({ op: e.op, detail: `◉ +${got}` });
         break;
       }
       case 'heal_life': {

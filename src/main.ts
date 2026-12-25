@@ -1,3 +1,5 @@
+import { keyLabel, prefs } from './ui/preferences';
+import { StageFlow, showRoute } from './ui/stageFlow';
 /**
  * 主程序：输入采集、渲染、HUD 与流程控制。
  *
@@ -11,6 +13,7 @@ import { Application } from 'pixi.js';
 import { World, FIELD_W, FIELD_H } from './core/world';
 import { FixedStep } from './core/loop';
 import { Input } from './render/input';
+import { CHAPTERS } from './render/chapter';
 import { GameRenderer } from './render/gameRenderer';
 import { FrameStage } from './render/frameStage';
 import { computeLayout } from './ui/layout';
@@ -39,7 +42,7 @@ async function main() {
     background: '#05060c',
     antialias: false,
     preference: 'webgl',
-    resizeTo: window,
+
   });
 
   const stageEl = document.getElementById('stage')!;
@@ -61,6 +64,7 @@ async function main() {
   const nextSeed = () => /^\d{1,10}$/.test(requested) && Number(requested) <= 0xffffffff
     ? Number(requested) : crypto.getRandomValues(new Uint32Array(1))[0]!;
   const world = new World({ seed: nextSeed() });
+  const stages = new StageFlow(world);
   const input = new Input();
   input.attach();
 
@@ -69,6 +73,10 @@ async function main() {
   // Pixi与DOM共用同一个场地矩形，避免从隐藏的面板反推尺寸。
   function syncLayout(): void {
     const v = computeLayout();
+    const scale = prefs.height ? prefs.height / v.vh : 1;
+    app.renderer.resize(v.vw, v.vh, scale);
+    app.canvas.style.width = '100%';
+    app.canvas.style.height = '100%';
     frame.root.scale.set(v.scale);
     frame.root.position.set(v.fieldX, v.fieldY);
     const css = document.documentElement.style;
@@ -97,7 +105,8 @@ async function main() {
       const r = world.buyShopItem(index);
       if (!r.ok) {
         // 钱不够或已售出，给个短暂提示
-        shopHint = r.reason === 'no_money' ? '蜃銭不足' :
+        shopHint = r.reason === 'no_money' ? '余额不足' :
+          r.reason === 'life_full' ? '残机已满' :
           r.reason === 'spell_full' ? '符卡已满' :
           r.reason === 'passive_slots_full' ? '符片槽已满' : '无法购买';
         sfx.denied();
@@ -109,7 +118,7 @@ async function main() {
       }
     },
     onRemoveCard: (cardId) => {
-      world.completeRemoveCard(cardId);
+      if (world.completeRemoveCard(cardId)) sfx.turnPage();
     },
     onLeave: () => {
       leaveShop();
@@ -120,6 +129,18 @@ async function main() {
   const pileViewer = new PileViewer(document.body);
   const deckOverlay = new DeckOverlay(document.body);
   const passiveUI = new PassiveSlotsUI(document.body);
+  let resolution = prefs.height;
+  function applyOptions() {
+    input.reset();
+    if (resolution !== prefs.height) { resolution = prefs.height; syncLayout(); }
+    for (const [sel, key] of [['[data-tab=draw]', 'e'], ['[data-tab=discard]', 'q'],
+      ['#deck-btn','tab'],['.deck-close-hint','tab']] as const) {
+      const node = document.querySelector(sel + ' kbd');
+      if (node) node.textContent = keyLabel(key);
+    }
+  }
+  applyOptions();
+  window.addEventListener('tower-options', applyOptions);
 
   /*
    * 游戏循环：主菜单 → 对局 → 结算 → 回主菜单。
@@ -137,7 +158,7 @@ async function main() {
     gameStarted = false;
     pileViewer.hide();
     deckOverlay.hide();
-    input.clearPressed();
+    input.reset();
     shopHint = '';
     shopHintTimer = 0;
     /*
@@ -163,6 +184,8 @@ async function main() {
         console.error('关卡生成失败：', world.lastStageError);
       }
 
+      stages.begin();
+      lastT = performance.now();
       gameStarted = true;
       resumeRamp = RAMP_SEC;   // 进场也有一次由慢到常
 
@@ -188,7 +211,8 @@ async function main() {
      * 注意 stats 必须在淡出**之前**算好 —— 淡出期间世界状态已经终止，
      * 放到回调里再算会拿到被 onCleared 影响过的数据。
      */
-    fadeThrough(() => menuUI.showResult(stats));
+    menuCursor.unbind();
+    fadeThrough(() => menuUI.showResult(stats), 380);
   }
 
   /*
@@ -289,10 +313,10 @@ async function main() {
   // 单机游戏保留内置指令。开发版专用的对象引用仍由末尾的DEV分支控制。
   const devConsole = new DevConsole(document.body, world, (open) => {
     input.reset();
-    if (open) pileViewer.hide();
+    if (open) { pileViewer.hide(); sfx.turnPage(); } else sfx.cancel();
   });
   window.addEventListener('keydown', e => {
-    if (!isConsoleKey(e) || !gameStarted || paused || deckOverlay.isOpen) return;
+    if (stages.inClear || !isConsoleKey(e) || !gameStarted || paused || deckOverlay.isOpen) return;
     if (!devConsole.isOpen && world.phase !== 'playing' && world.phase !== 'shop') return;
     if (world.pendingRemoveCard || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     e.preventDefault();
@@ -303,16 +327,27 @@ async function main() {
   let shopHintTimer = 0;
 
   function leaveShop(): void {
-    if (!world.leaveShopAndAdvance()) return;
-    shopUI.hide();
+    if (world.pendingRemoveCard) return;
+    shopUI.hide(true);
     shopHint = '';
     shopHintTimer = 0;
-    input.clearPressed();
-    resumeRamp = RAMP_SEC;
+    input.reset();
+    if (world.shopAfterMidway) {
+      world.leaveShopAndAdvance();
+      resumeRamp = RAMP_SEC;
+      return;
+    }
+    stages.finish(() => {
+      if (!world.leaveShopAndAdvance()) return;
+      renderer.resetEffects();
+      stages.begin();
+      input.reset();
+      resumeRamp = RAMP_SEC;
+    });
   }
 
   // ---------- HUD ----------
-  const hudKills = document.getElementById('kills')!;
+  const hudGraze = document.getElementById('graze')!;
   const hudScore = document.getElementById('score')!;
   const hudCoins = document.getElementById('coins')!;
   const hudLivesRow = document.getElementById('lives-row')!;
@@ -332,20 +367,11 @@ async function main() {
 
   let lastLivesSig = '';
   function renderLives(lives: number): void {
-    // 星数 = 残机数 - 1。
-    //
-    // 为什么：残机 0 时你还在场上打（那是最后一条命），
-    // 所以 3 残机只该显示 2 颗星 —— 星星表示"还能死几次"。
-    // 这和东方正作一致：★ 是备用的命，不是当前这条。
-    const stars = Math.max(0, lives - 1);
+    const stars = lives;
     const sig = String(stars);
     if (sig === lastLivesSig) return;
     lastLivesSig = sig;
 
-    if (stars > 5) {
-      hudLivesRow.textContent = `♥ × ${stars}`;
-      return;
-    }
     hudLivesRow.innerHTML = '';
     for (let i = 0; i < stars; i++) {
       const d = document.createElement('div');
@@ -405,10 +431,13 @@ async function main() {
 
   const hudWave = document.getElementById('wave')!;
   const hudWaveBar = document.getElementById('wave-bar')!;
-  const blStatus = document.getElementById('bl-status')!;
-  let lastBlStatus = '';
+  const energyTrack = document.getElementById('energy-track')!;
+  const energyFill = energyTrack.querySelector('i')!;
+  const drawStatus = document.getElementById('draw-status')!;
+  let shownRoute: World['route'] | undefined;
   /** 上一次播放警告音时的整秒数，避免同一秒重复响 */
   let lastWarnSecond = -1;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
   /**
    * 倒计时警告音。
@@ -422,12 +451,7 @@ async function main() {
   const hudEnergyPips = document.getElementById('energy-pips')!;
 
   /** 四幕场景名（用于幕次横幅） */
-  const ACT_SCENES = [
-    '妖怪之山 · 流言',
-    '塔内 · 影像',
-    '塔内 · 伪真',
-    '塔顶 · 剥落',
-  ];
+  const ACT_SCENES = CHAPTERS.map(ch => ch.place + ' · ' + ch.name);
 
   // ---------- 续关 / 结算面板 ----------
   const overlay = document.getElementById('overlay')!;
@@ -470,7 +494,7 @@ async function main() {
 
       overlayTitle.textContent = '残机耗尽';
       overlayStats.innerHTML =
-        `得分 <b>${world.score}</b>　击破 <b>${world.kills}</b>` +
+        `得分 <b>${world.score}</b>　擦弹 <b>${world.graze}</b>` +
         `<br>是否续关？`;
     } else if (!shouldShow && overlayShown) {
       overlayShown = false;
@@ -505,15 +529,21 @@ async function main() {
     if (devConsole.isOpen || e.repeat) return;
     if (e.key.toLowerCase() === 'm') sfx.toggleMute();
     if (paused) return;
+    if (gameStarted && stages.inClear) {
+      if (e.key.toLowerCase() === 'z' || e.key === 'Enter') stages.advance();
+      input.reset();
+      return;
+    }
     if (deckOverlay.isOpen && e.key === 'Escape') {
       // 同一渲染帧中在总览里按下的Z/X，关窗后不能带入战斗。
       input.clearPressed();
+      sfx.cancel();
       deckOverlay.hide();
       return;
     }
 
     // 游戏中按 Esc 打开暂停
-    if (gameStarted && world.phase === 'playing' && e.key === 'Escape') {
+    if (gameStarted && stages.interactive && world.phase === 'playing' && e.key === 'Escape') {
       openPause();
       e.preventDefault();
       return;
@@ -549,16 +579,19 @@ async function main() {
       return;
     }
 
-    const playing = gameStarted && !paused && world.phase === 'playing';
+    const advancing = gameStarted && !paused && !deckOverlay.isOpen;
+    if (advancing) stages.tick(realDt);
+    const playing = gameStarted && !paused && world.phase === 'playing' && stages.interactive;
     if (playing && input.consume('tab')) {
       pileViewer.hide();
+      sfx.turnPage();
       deckOverlay.toggle(
         [...world.deck.pile.allCards(), ...world.deck.passives],
         world.deck.passiveSlots, world.deck.passives.length,
       );
     } else if (playing && !deckOverlay.isOpen) {
       world.input = input.toInput();
-      if (input.consume('x') && world.pressBomb()) sfx.spell();
+      if (input.consume('x')) world.pressBomb() ? sfx.spell() : sfx.denied();
       if (input.consume('c') && world.deck.pile.handSize > 1) {
         world.deck.cycleSelection();
         sfx.turnPage();
@@ -575,9 +608,11 @@ async function main() {
         }
       }
       if (input.consume('e')) {
+        sfx.turnPage();
         pileViewer.toggle('draw', world.deck.pile);
       }
       if (input.consume('q')) {
+        sfx.turnPage();
         pileViewer.toggle('discard', world.deck.pile);
       }
     }
@@ -595,10 +630,12 @@ async function main() {
         scale = 0.25 + 0.75 * t;
       }
       sceneDt = Math.min(realDt * scale, .1);
+      const previousWave = world.routeWave;
       loop.advance(realDt * scale, () => {
-        if (world.phase !== 'playing') return;
+        if (world.phase !== 'playing' || !stages.interactive) return;
         const { lives } = world.player;
-        const { kills, coins } = world;
+        const { kills, coins, graze } = world;
+        const energy = world.deck.energy.value;
         const { handSize } = world.deck.pile;
         const overloaded = world.deck.paused;
         world.step();
@@ -608,6 +645,14 @@ async function main() {
           renderer.fx.playerHit();
           sfx.hit();
         }
+        if (world.graze > graze) {
+          sfx.graze();
+          if (!reduced.matches) {
+            renderer.fx.graze(world.player.x, world.player.y);
+            hudGraze.animate([{color:'#fff7b0', transform:'translateX(4px)'},{}], 180);
+          }
+        }
+        if (world.deck.energy.value > energy) sfx.recover();
         if (world.kills > kills) sfx.kill();
         if (world.coins > coins && !world.flow.paused) {
           renderer.fx.coinPick(world.player.x, world.player.y);
@@ -617,6 +662,8 @@ async function main() {
           renderer.fx.shockwave(world.player.x, world.player.y, 0xbce4ff, FIELD_W, FIELD_H);
         }
       });
+      // 逻辑步跨过波间等待时，同一绘制帧就显示新波题字。
+      if (world.routeWave !== previousWave) stages.tick(0);
     } else {
       lastT = performance.now();   // 避免关闭后一次性补很多帧
     }
@@ -630,44 +677,30 @@ async function main() {
     const sceneVisible = menuUI.currentScreen === 'none';
 
     if (sceneVisible) {
+      if (advancing && !stages.interactive && !stages.inClear)
+        sceneDt = Math.min(realDt, .1) * stages.drift;
       renderer.render(world, sceneDt);
     }
 
     handUI.render(world);
     pileViewer.syncCounts(world.deck.pile);
-    {
-      const all = document.getElementById('pv-count-all');
-      const total = world.deck.pile.totalCards;
-      if (all && all.textContent !== String(total)) all.textContent = String(total);
-    }
 
-    // 灵力右侧的状态提示（满能量 / 过载停顿 / 下一点能量）
+    // 牌扇左侧显示下一点灵力的进度，右侧显示抽牌或过载停抽时间
     {
       const e = world.deck.energy;
-      let txt = '';
-      let warn = false;
-      if (world.deck.paused) {
-        txt = `过载　停抽${world.deck.pauseLeft.toFixed(1)}秒`;
-        warn = true;
-      } else if (e.full) {
-        txt = '灵力已满';
-      } else {
-        const remain = (1 - e.progress) * e.interval;
-        txt = `${remain.toFixed(1)}秒后回复1点`;
-      }
-      if (txt !== lastBlStatus) {
-        lastBlStatus = txt;
-        blStatus.textContent = txt;
-        blStatus.classList.toggle('warn', warn);
-      } else {
-        blStatus.classList.toggle('warn', warn);
-      }
+      const d = world.deck;
+      const secs = (n: number) => Math.max(.1, n).toFixed(1) + 's';
+      energyTrack.setAttribute('aria-valuenow', String(Math.round(e.progress * 100)));
+      energyTrack.classList.toggle('full', e.full);
+      energyFill.style.transform = `scaleX(${e.progress})`;
+      drawStatus.textContent = d.paused ? '停抽　' + secs(d.pauseLeft) : '抽牌　' + secs(d.drawRemaining);
+      drawStatus.classList.toggle('warn', d.paused || d.drawRemaining <= 1);
     }
     passiveUI.render(world.deck.passives, world.deck.passiveSlots);
 
     // HUD
-    hudKills.textContent = String(world.kills);
-    hudScore.textContent = String(world.score);
+    hudGraze.textContent = String(world.graze);
+    hudScore.textContent = world.score.toLocaleString('en-US');
     hudCoins.textContent = String(world.coins);
     renderLives(world.player.lives);
     renderSpellSlots(world.spell.cards);
@@ -679,50 +712,26 @@ async function main() {
 
     // 幕次横幅：换文案 + 换横幅图（四幕配色不同）
     const bannerText = `第${actName}幕　${ACT_SCENES[world.currentAct] ?? ''}`;
-    if (hudActName.textContent !== bannerText) {
+    if (document.documentElement.dataset.act !== String(world.currentAct + 1)) {
       hudActName.textContent = bannerText;
       const idx = Math.min(4, world.currentAct + 1);
       document.documentElement.dataset.act = String(idx);
       hudActBanner.src = `./art/ui/act_banner_${idx}.png`;
     }
 
-    hudWave.textContent =
-      wv.phase === 'running' ? `WAVE ${wv.currentWave} / ${wv.totalWaves}`
-        : wv.phase === 'done' ? 'WAVE 完成'
-          : wv.isPausedMidway ? 'WAVE 整备' : 'WAVE —';
-
-    /*
-     * 波次进度条：**当前波次 / 总波次**，只用这两个整数算。
-     *
-     * 需求明确：它表示"打到第几波了"，不是本波倒计时。
-     * 所以不掺入任何时间成分 —— 早期版本混进了
-     * (1 - 本波剩余/本波时长)，导致每进一波进度条跳回 0，
-     * 且提前杀光敌人时与 WAVE 数字脱节。
-     *
-     * 现在：第 1 波时 1/12 ≈ 8.3%，第 12 波时 100%。
-     */
-    if (wv.phase === 'running') {
-      const total = Math.max(1, wv.totalWaves);
-      const cur = Math.max(0, Math.min(wv.currentWave, total));
-      const pct = (cur / total) * 100;
-      hudWaveBar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
-    } else {
-      hudWaveBar.style.width = wv.phase === 'done' ? '100%' : '0%';
+    if (shownRoute !== world.route) {
+      shownRoute = world.route;
+      showRoute(shownRoute);
     }
+    const cur = world.routeWave;
+    hudWave.textContent = `WAVE ${cur} / ${world.route.length}${world.phase === 'shop' ? '　小市' : ''}`;
+    hudWaveBar.style.width = `${cur / Math.max(1, world.route.length) * 100}%`;
 
-    /*
-     * 战斗框内倒计时：只在两种情况下出现
-     *   1. 道中/精英波，剩余 ≤ 10 秒（即将超时清场）
-     *   2. BOSS / 道中 BOSS 波，全程显示
-     *
-     * 精确到 1 秒（向上取整），≤10 秒时变红并每秒响一声警告。
-     * 常规波次不显示 —— 平时的战斗节奏不该被倒计时干扰。
-     */
     const waveDef = wv.currentWaveDef;
     const isBossWave = waveDef?.kind === 'boss' || waveDef?.kind === 'midboss';
     const remainSec = wv.waveRemainSeconds;
 
-    if (wv.phase === 'running' && waveDef) {
+    if (stages.interactive && wv.phase === 'running' && !wv.betweenWaves && waveDef) {
       const showTimer = isBossWave || remainSec <= 10;
       if (showTimer) {
         const sec = Math.max(0, Math.ceil(remainSec));
@@ -744,8 +753,8 @@ async function main() {
     }
 
     if (world.phase !== 'playing' && pileViewer.isOpen) pileViewer.hide();
-    if (world.phase === 'cleared' && gameStarted) {
-      endRun('cleared');
+    if (world.phase === 'cleared' && gameStarted && !stages.inClear) {
+      stages.finish(() => endRun('cleared'));
     }
 
     if (shopHintTimer > 0) {
@@ -756,12 +765,14 @@ async function main() {
       }
     }
 
-    if (world.phase === 'shop') {
+    if (world.phase === 'shop' && stages.trading) {
       shopUI.show(
         world.shop,
         world.coins,
         world.deck.pile.allCards(),
         world.pendingRemoveCard,
+        world.shopGift,
+        world.currentAct,
       );
       if (shopHint) {
         const hintEl = document.getElementById('shop-hint');

@@ -142,6 +142,7 @@ describe('怪物死亡掉钱', () => {
   it('敌人死亡时在它的位置爆出蜃銭', () => {
     const w = new World({ seed: 1 });
     w.startAct(0);
+    w.waves.reset(); // 隔离关卡首帧出怪，只统计手动放置的敌人
 
     w.spawnEnemy({ hp: 1, radius: 12, score: 100, coin: 30 }, 150, 200);
     w.step();
@@ -159,6 +160,7 @@ describe('怪物死亡掉钱', () => {
   it('掉落总额接近敌人 coin 值', () => {
     const w = new World({ seed: 1 });
     w.startAct(0);
+    w.waves.reset(); // 隔离关卡首帧出怪，只统计手动放置的敌人
     w.spawnEnemy({ hp: 1, radius: 12, score: 100, coin: 45 }, 150, 200);
     w.step();
 
@@ -173,6 +175,7 @@ describe('怪物死亡掉钱', () => {
   it('coin 为 0 的敌人不产生掉落物', () => {
     const w = new World({ seed: 1 });
     w.startAct(0);
+    w.waves.reset(); // 隔离关卡首帧出怪，只统计手动放置的敌人
     w.spawnEnemy({ hp: 1, radius: 12, score: 100, coin: 0 }, 150, 200);
     w.step();
 
@@ -185,6 +188,7 @@ describe('怪物死亡掉钱', () => {
   it('击杀仍然加分与计数', () => {
     const w = new World({ seed: 1 });
     w.startAct(0);
+    w.waves.reset(); // 隔离关卡首帧出怪，只统计手动放置的敌人
     w.spawnEnemy({ hp: 1, radius: 12, score: 777, coin: 20 }, 150, 200);
     w.step();
 

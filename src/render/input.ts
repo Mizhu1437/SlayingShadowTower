@@ -1,3 +1,4 @@
+import { actionOf } from '../ui/preferences';
 /**
  * 输入采集。
  *
@@ -22,45 +23,24 @@ export class Input {
   /** 一次性按键（本帧内消费后清零） */
   private pressed = new Set<string>();
 
+  private held = new Set<string>();
+  private syncHeld() {
+    for (const a of ['left','right','up','down','focus'] as const)
+      this.keys[a] = [...this.held].some(k => k === 'arrow' + a || actionOf(k) === a);
+  }
   private readonly onKeyDown = (e: KeyboardEvent) => {
-    // 阻止方向键滚动页面
-    // Tab 在浏览器里默认会切换焦点，必须拦掉，否则按一次就跳出游戏。
-    if (
-      ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Tab']
-        .includes(e.key)
-    ) {
-      e.preventDefault();
-    }
-
-    switch (e.key) {
-      case 'ArrowLeft': case 'a': case 'A':
-        this.keys.left = true; break;
-      case 'ArrowRight': case 'd': case 'D':
-        this.keys.right = true; break;
-      case 'ArrowUp': case 'w': case 'W':
-        this.keys.up = true; break;
-      case 'ArrowDown': case 's': case 'S':
-        this.keys.down = true; break;
-      case 'Shift':
-        this.keys.focus = true; break;
-      default:
-        if (!e.repeat) this.pressed.add(e.key.toLowerCase());
-    }
+    if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey) return;
+    const key = e.key.toLowerCase();
+    const action = actionOf(key);
+    if (!action && !key.startsWith('arrow')) return;
+    e.preventDefault();
+    this.held.add(key);
+    this.syncHeld();
+    if (action && !e.repeat) this.pressed.add(action);
   };
-
   private readonly onKeyUp = (e: KeyboardEvent) => {
-    switch (e.key) {
-      case 'ArrowLeft': case 'a': case 'A':
-        this.keys.left = false; break;
-      case 'ArrowRight': case 'd': case 'D':
-        this.keys.right = false; break;
-      case 'ArrowUp': case 'w': case 'W':
-        this.keys.up = false; break;
-      case 'ArrowDown': case 's': case 'S':
-        this.keys.down = false; break;
-      case 'Shift':
-        this.keys.focus = false; break;
-    }
+    this.held.delete(e.key.toLowerCase());
+    this.syncHeld();
   };
 
   private readonly onBlur = () => {
@@ -69,6 +49,7 @@ export class Input {
 
   /** 焦点切入输入框时，同样不能保留上一帧的移动方向。 */
   reset(): void {
+    this.held.clear();
     this.keys.left = this.keys.right = this.keys.up = this.keys.down = false;
     this.keys.focus = false;
     this.clearPressed();

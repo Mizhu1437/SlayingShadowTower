@@ -257,9 +257,9 @@ export class GameRenderer {
     for (let i = 0; i < this.COIN_CAP; i++) {
       const g = new Graphics()
         .circle(0, 0, 5)
-        .fill(COLORS.coin)
-        .circle(0, -1, 2)
-        .fill({ color: 0xfff6cf, alpha: 0.85 });
+        .fill(COLORS.coin).stroke({ width: 1, color: 0x783923 })
+        .circle(0, 0, 4).stroke({ width: .85, color: 0xfff6cf })
+        .rect(-1.55, -1.55, 3.1, 3.1).fill(0x783923);
       g.visible = false;
       this.coinGfx.push(g);
       this.shotLayer.addChild(g);
@@ -491,7 +491,7 @@ export class GameRenderer {
      * 用真实 dt 推进即可，不该被固定步长的累加影响。
      */
     this.clock += dt;
-    this.backdrop?.update(world.currentAct, dt);
+    this.backdrop?.update(world.currentAct, dt, world.waves.currentWave, world.waves.totalWaves);
 
     this.renderPlayer(world, dt);
     this.renderShots(world);
@@ -503,7 +503,6 @@ export class GameRenderer {
     this.renderHud(world);
   }
 
-  /** 供外部触发特效（命中、击杀等由 main 侧侦测后调用） */
   resetEffects(): void {
     this.effects.reset();
     this.bombFlashAlpha = 0;
@@ -733,7 +732,7 @@ export class GameRenderer {
       ][tier]!;
 
       // 击破瞬间向外炸一下
-      if (e.dead && !this.enemyBurstDone.has(e)) {
+      if (e.dead && e.origin === 'mirage' && !this.enemyBurstDone.has(e)) {
         this.enemyBurstDone.add(e);
         this.effects.burst(e.x, e.y, PALETTE.glow, r);
       }
@@ -755,7 +754,7 @@ export class GameRenderer {
         const ring = r * (tier === 1 ? 1.18 : 1.29);
         const color = e.status.isBurning ? 0xff9360 : PALETTE.glow;
         glow.circle(0, 0, ring).stroke({ width: 0.8, color, alpha: 0.62 });
-        if (tier >= 2) {
+        if (tier >= 2 && e.origin === 'mirage') {
           // 道中与关底的折面翼随相位开合，避开弹幕所在的上层。
           const spread = .88 + .1 * Math.sin(t * 2.7);
           const edge = [0xb6abff, 0x8eeaff, 0xe097ff, 0xffc47a][world.currentAct];
@@ -800,10 +799,12 @@ export class GameRenderer {
       spr.visible = true;
       // 上下浮动：只靠位移的敌人在画面上仍然"死"，
       // 加一点正弦起伏就有生命感，成本几乎为零
-      const bob = Math.sin(t * 2.4 + i * 2.1) * r * 0.05;
+      const bob = e.y === e.targetY ? Math.sin(t * 2.4 + i * 2.1) * r * 0.05 : 0;
       spr.position.set(e.x, e.y + bob);
-      spr.alpha = 1;
-      spr.tint = e.hitFlash > 0 ? 0xffffff : PALETTE.tint;
+      spr.rotation = 0;
+      const virtual = e.origin === 'mirage';
+      spr.alpha = virtual ? .89 + .07 * Math.sin(t * 3 + i) : 1;
+      spr.tint = e.hitFlash > 0 ? 0xffffff : virtual ? 0xcdecff : 0xffe2c4;
 
       if (this.fairyTexture) {
         // 贴图是 48px 见方的，按敌人半径映射。
@@ -816,7 +817,17 @@ export class GameRenderer {
           // 消散：放大 + 淡出
           const ft = Math.max(0, e.fadeOut / 0.25);
           spr.alpha = ft;
-          spr.scale.set(k * (1 + (1 - ft) * 0.5));
+          if (virtual) {
+            spr.scale.set(k * (1 + (1 - ft) * 0.5));
+          } else {
+            // 保持实体完整。飞跃走斜向抛物线，其他来客缓慢升起。
+            const u = 1 - ft;
+            if (e.origin === 'leaper') {
+              spr.x += 95 * u;
+              spr.y -= 230 * u * u;
+              spr.rotation = -.4 * u;
+            } else spr.y -= 24 * u;
+          }
         }
       } else {
         // 贴图没加载成功的兜底：至少还是个小圆，不会凭空消失

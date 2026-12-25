@@ -66,11 +66,11 @@ const COMMANDS: Command[] = [
   {
     name: 'lockcoins',
     args: '[on|off]',
-    desc: '锁定金钱（MISS 不扣钱）',
+    desc: '锁定余额（MISS 不扣款）',
     run: (w, argv) => {
       const v = parseToggle(argv, w.debug.lockCoins);
       w.debug.set('lockCoins', v);
-      return { ok: true, text: `锁金钱：${boolText(v)}` };
+      return { ok: true, text: `锁余额：${boolText(v)}` };
     },
   },
 
@@ -85,7 +85,9 @@ const COMMANDS: Command[] = [
       if (!Number.isInteger(act) || act < 1 || !Number.isInteger(wave) || wave < 1) {
         return { ok: false, text: '用法：wave <幕> <波>，例如 wave 2 5' };
       }
-      const ok = w.debugJumpToWave(act - 1, wave);
+      const shop = act === 4 ? 3 : 13;
+      const ok = wave === shop ? w.debugJumpToShop(act - 1) :
+        w.debugJumpToWave(act - 1, wave > shop ? wave - 1 : wave);
       return ok
         ? { ok: true, text: `已跳到第 ${act} 幕 第 ${wave} 波` }
         : { ok: false, text: `跳转失败：幕 ${act} 不存在` };
@@ -124,12 +126,12 @@ const COMMANDS: Command[] = [
   {
     name: 'coins',
     args: '<数量>',
-    desc: '设置蜃銭',
+    desc: '设置余额',
     run: (w, argv) => {
       const n = Number(argv[0]);
       if (!Number.isFinite(n)) return { ok: false, text: '用法：coins 1000' };
       w.debugSetCoins(n);
-      return { ok: true, text: `蜃銭设为 ${w.coins}` };
+      return { ok: true, text: `余额设为 ${w.coins}` };
     },
   },
   {
@@ -247,10 +249,10 @@ const COMMANDS: Command[] = [
     run: (w) => {
       const f = w.debug.snapshot();
       const lines = [
-        `幕 ${w.currentAct + 1}  波 ${w.waves.currentWave}/${w.waves.totalWaves}  阶段 ${w.phase}`,
-        `蜃銭 ${w.coins}  残机 ${w.player.lives}  符卡 ${w.spell.cards}  能量 ${w.deck.energy.value}/${w.deck.energy.cap}`,
+        `幕 ${w.currentAct + 1}  波 ${w.routeWave}/${w.route.length}  阶段 ${w.phase}`,
+        `余额 ${w.coins}  残机 ${w.player.lives}  符卡 ${w.spell.cards}  能量 ${w.deck.energy.value}/${w.deck.energy.cap}`,
         `手牌 ${w.deck.pile.handSize}  牌堆 ${w.deck.pile.drawCount}  弃牌 ${w.deck.pile.discardCount}`,
-        `调试：无敌 ${boolText(f.invincible)}  锁能量 ${boolText(f.lockEnergy)}  锁金钱 ${boolText(f.lockCoins)}`,
+        `调试：无敌 ${boolText(f.invincible)}  锁能量 ${boolText(f.lockEnergy)}  锁余额 ${boolText(f.lockCoins)}`,
       ];
       return { ok: true, text: lines.join('\n') };
     },

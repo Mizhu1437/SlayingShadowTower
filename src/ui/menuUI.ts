@@ -1,3 +1,7 @@
+import { difficultyFan } from './difficultyFan';
+import { Options } from './options';
+import { keyLabel } from './preferences';
+import { cardText, coinIcon } from './currency';
 import { cardArt } from './cardArt';
 /**
  * 游戏外流程界面：标题 → 难度 → 机体 → 对局 → 结算。
@@ -29,6 +33,7 @@ type Screen =
   | 'character'
   | 'library'
   | 'manual'
+  | 'exit'
   | 'options'
   | 'result'
   | 'none';
@@ -50,7 +55,8 @@ export class MenuUI {
   private charEl: HTMLElement;
   private libEl: HTMLElement;
   private manualEl: HTMLElement;
-  private optsEl: HTMLElement;
+  private readonly options = new Options(() => this.show('title'));
+  private exitEl: HTMLElement;
   private resultEl: HTMLElement;
 
   /** 各界面绑定时要做的事（打开界面时调用） */
@@ -70,12 +76,18 @@ export class MenuUI {
     this.charEl = this.buildCharacter();
     this.libEl = this.buildLibrary();
     this.manualEl = this.buildManual();
-    this.optsEl = this.buildOptions();
+    this.exitEl = this.buildExit();
+    this.menuBindings.set('options', () => this.options.open());
+    const syncOptions = () => {
+      if (this.screen === 'options') this.options.updateDisplay();
+    };
+    window.addEventListener('tower-options', syncOptions);
+    window.addEventListener('resize', syncOptions);
     this.resultEl = this.buildResult();
 
     this.root.append(
       this.titleEl, this.diffEl, this.charEl,
-      this.libEl, this.manualEl, this.optsEl, this.resultEl,
+      this.libEl, this.manualEl, this.options.el, this.exitEl, this.resultEl,
     );
 
     // 鼠标在菜单里不参与交互，直接隐藏指针，避免误导
@@ -95,6 +107,7 @@ export class MenuUI {
       ['Codex', '符札图鉴', () => this.show('library')],
       ['Manual', '操作手册', () => this.show('manual')],
       ['Options', '游戏选项', () => this.show('options')],
+      ['Exit', '退出游戏', () => this.show('exit')],
     ];
 
     el.innerHTML = `
@@ -134,98 +147,46 @@ export class MenuUI {
   private buildDifficulty(): HTMLElement {
     const el = document.createElement('div');
     el.className = 'sc sc-diff';
-    el.innerHTML = `
-      <div class="d-head"><span class="d-title">难度选择</span></div>
+    el.innerHTML = `<header class="d-title">难度选择</header>
       <div class="d-stage">
-        <div class="d-arrow d-prev">◀</div>
+        <span class="d-arrow d-prev"></span>
         <div class="d-center">
-          <div class="d-name" id="d-name">NORMAL</div>
-          <div class="d-cn" id="d-cn"></div>
-          <div class="d-desc" id="d-desc"></div>
-          <div class="d-mods" id="d-mods"></div>
+          ${difficultyFan()}
+          <div class="d-ink" aria-live="polite">
+            <div id="d-name" class="d-name"></div>
+            <div id="d-cn" class="d-cn"></div>
+          </div>
         </div>
-        <div class="d-arrow d-next">▶</div>
+        <span class="d-arrow d-next"></span>
       </div>
-      <div class="d-foot" id="d-foot"></div>
-    `;
-
-    /*
-     * 切换难度。
-     *
-     * 旧的先向左/右滑出（150ms），再换文本、从另一侧滑入（210ms）。
-     * 直接改文本会像瞬移，没有"轮播"的连续感。
-     * 动画期间锁住输入，避免连按导致两段动画叠在一起。
-     */
-    let sliding = false;
-
-    const step = (dir: -1 | 1) => {
-      if (sliding) return;
-      sliding = true;
-
-      const center = el.querySelector<HTMLElement>('.d-center')!;
-      const outCls = dir > 0 ? 'slide-out-left' : 'slide-out-right';
-      const inCls = dir > 0 ? 'slide-in-right' : 'slide-in-left';
-
-      center.classList.add(outCls);
-
-      window.setTimeout(() => {
-        const i = DIFFICULTY_ORDER.indexOf(this.difficulty);
-        const n = DIFFICULTY_ORDER.length;
-        this.difficulty = DIFFICULTY_ORDER[(i + dir + n) % n]!;
-        this.syncDifficulty();
-
-        center.classList.remove(outCls);
-        center.classList.add(inCls);
-
-        window.setTimeout(() => {
-          center.classList.remove(inCls);
-          sliding = false;
-        }, 220);
-      }, 150);
+      <div class="d-foot"><kbd>←→</kbd>难度　 <kbd>Z</kbd>决定　 <kbd>X</kbd>返回</div>`;
+    const center = el.querySelector<HTMLElement>('.d-center')!;
+    const ink = el.querySelector<HTMLElement>('.d-ink')!;
+    const choose = (step: number) => {
+      const n = DIFFICULTY_ORDER.length;
+      const index = (DIFFICULTY_ORDER.indexOf(this.difficulty) + step + n) % n;
+      const at = (offset: number) => DIFFICULTIES[DIFFICULTY_ORDER[(index + offset + n) % n]!];
+      const d = at(0);
+      this.difficulty = d.id;
+      center.dataset.difficulty = d.id;
+      el.querySelector('#d-name')!.textContent = d.name.toUpperCase();
+      el.querySelector('#d-cn')!.textContent = d.desc;
+      el.querySelector('.d-prev')!.textContent = at(-1).name;
+      el.querySelector('.d-next')!.textContent = at(1).name;
+      if (step && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        ink.getAnimations().forEach(a => a.cancel());
+        ink.animate([{ opacity: 0, transform: `translateX(${step * 32}px)` }, { opacity: 1, transform: 'none' }],
+          {duration: 220, easing: 'ease-out'});
+      }
     };
-
     this.menuBindings.set('difficulty', () => {
-      const items: MenuItem[] = [{
-        el: el.querySelector<HTMLElement>('.d-center')!,
-        onConfirm: () => { if (!sliding) this.show('character'); },
-        onAdjust: step,
-      }];
-      menuCursor.bind(items, {
-        onCancel: () => this.show('title'),
-        // ←→ 走 onAdjust，这里不需要别的
-      });
+      choose(0);
+      menuCursor.bind([{ el: center, onAdjust: choose, onConfirm: () => this.show('character') }],
+        { onCancel: () => this.show('title') });
     });
-
     return el;
   }
 
-  /** 刷新难度界面的显示 */
-  private syncDifficulty(): void {
-    const d = DIFFICULTIES[this.difficulty];
-    const idx = DIFFICULTY_ORDER.indexOf(this.difficulty);
-
-    this.diffEl.querySelector('#d-name')!.textContent = d.name.toUpperCase();
-    this.diffEl.querySelector('#d-cn')!.textContent = d.desc;
-    this.diffEl.querySelector('#d-desc')!.textContent = '';
-
-    // 不再显示倍率明细 —— 难度对玩家只该是"感觉"，不是一张参数表
-    this.diffEl.querySelector('#d-mods')!.innerHTML = '';
-
-    // 左右相邻项的名字，做出"轮播"的感觉
-    const n = DIFFICULTY_ORDER.length;
-    const prev = DIFFICULTIES[DIFFICULTY_ORDER[(idx - 1 + n) % n]!].name;
-    const next = DIFFICULTIES[DIFFICULTY_ORDER[(idx + 1) % n]!].name;
-    const arrows = this.diffEl.querySelectorAll('.d-arrow');
-    arrows[0]!.textContent = `‹　${prev}`;
-    arrows[1]!.textContent = `${next}　›`;
-
-    this.diffEl.querySelector('#d-foot')!.innerHTML =
-      '<kbd>←→</kbd>难度　<kbd>Z</kbd>决定　<kbd>X</kbd>返回';
-  }
-
-  // ─────────────────────────────────────────────
-  // ③ 机体
-  // ─────────────────────────────────────────────
   private buildCharacter(): HTMLElement {
     const el = document.createElement('div');
     el.className = 'sc sc-char';
@@ -291,7 +252,7 @@ export class MenuUI {
   private buildLibrary(): HTMLElement {
     const tags: Record<string, string> = {
       damage: '伤害', sustained: '持续', defense: '防御', clear: '清弹', pierce: '贯穿',
-      debuff: '弱化', energy: '灵力', spell: '符卡', draw: '抽牌', economy: '蜃銭',
+      debuff: '弱化', energy: '灵力', spell: '符卡', draw: '抽牌', economy: '收获',
       control: '控制', aoe: '全体', heal: '回复', conditional: '条件',
     };
     const el = document.createElement('div');
@@ -322,7 +283,7 @@ export class MenuUI {
           </span>
           <div class="l-item-text">
             <div class="l-item-name">${c.name}</div>
-            <div class="l-item-meta">${c.type === 'active' ? `灵力 ${c.energy}` : '被动'}　${c.price} 蜃銭</div>
+            <div class="l-item-meta">${c.type === 'active' ? `灵力 ${c.energy}` : '被动'}　${coinIcon} ${c.price}</div>
           </div>
         `;
         list.appendChild(row);
@@ -340,7 +301,7 @@ export class MenuUI {
             </span>
           </div>
           <div class="l-d-name">${c.name}</div>
-          <div class="l-d-text">${c.text}</div>
+          <div class="l-d-text">${cardText(c.text)}</div>
           <div class="l-d-tags">${(c.tags ?? []).map((t) => `<span>${tags[t] ?? t}</span>`).join('')}</div>
         `;
       };
@@ -382,10 +343,10 @@ export class MenuUI {
         <div class="m-sec">
           <div class="m-sec-title">规则</div>
           <div class="m-rules">
-            用Z出牌攻击。中弹的一瞬间按X，可以消耗一张符卡救场。<br>
+            出牌攻击。中弹的一瞬间可以消耗一张符卡救场。每次擦弹加50分。<br>
             每5秒抽1张牌。已有6张时再自动抽牌，会弃掉整手牌，重抽4张并停抽15秒。<br>
             灵力上限为3，每5秒回复1点。过载期间照常回复。<br>
-            残机耗尽可续关，但成绩会记入续关次数。
+            残机和符卡初始3，上限9。残机耗尽可续关，但成绩会记入续关次数。
           </div>
         </div>
       </div>
@@ -404,30 +365,21 @@ export class MenuUI {
   // ─────────────────────────────────────────────
   // ⑥ 选项
   // ─────────────────────────────────────────────
-  private buildOptions(): HTMLElement {
+  private buildExit(): HTMLElement {
     const el = document.createElement('div');
-    el.className = 'sc sc-opts';
-    el.innerHTML = `
-      <div class="o-head"><span>游戏选项</span></div>
-      <div class="o-body">
-        <div class="o-row"><span class="o-k">音效</span><span class="o-v" id="sound-state"></span></div>
-        <div class="o-note"><kbd>M</kbd>切换音效</div>
-      </div>
-      <div class="o-foot"><kbd>X</kbd>返回</div>
-    `;
-
-    this.menuBindings.set('options', () => {
-      menuCursor.bind([{ el: el.querySelector<HTMLElement>('.o-body')! }], {
-        onCancel: () => this.show('title'),
-      });
+    el.className = 'sc sc-exit';
+    el.innerHTML = `<h2>本次游玩结束</h2><p>感谢游玩　·　可关闭此标签页</p>
+      <div class="m-row"><span class="m-label">返回标题</span></div>`;
+    this.menuBindings.set('exit', () => {
+      sfx.silence(true);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+      const back = () => { sfx.silence(false); this.show('title'); };
+      menuCursor.bind([{ el: el.querySelector<HTMLElement>('.m-row')!, onConfirm: back }], { onCancel: back });
+      if (window.opener) window.close();
     });
-
     return el;
   }
 
-  // ─────────────────────────────────────────────
-  // ⑦ 结算
-  // ─────────────────────────────────────────────
   private buildResult(): HTMLElement {
     const el = document.createElement('div');
     el.className = 'sc sc-result';
@@ -443,6 +395,7 @@ export class MenuUI {
           </div>
           <div class="r-grid" id="r-grid"></div>
         </div>
+        <div class="r-epilogue" hidden></div>
         <div class="r-actions" id="r-actions">
           <div class="m-row" data-a="again">
             <span class="m-mark">▶</span><span class="m-label">再来一局</span>
@@ -506,7 +459,8 @@ export class MenuUI {
       character: this.charEl,
       library: this.libEl,
       manual: this.manualEl,
-      options: this.optsEl,
+      options: this.options.el,
+      exit: this.exitEl,
       result: this.resultEl,
     };
 
@@ -514,8 +468,13 @@ export class MenuUI {
       node.classList.toggle('hidden', k !== screen);
     }
 
-    if (screen === 'options') sfx.syncLabel();
-    if (screen === 'difficulty') this.syncDifficulty();
+    if (screen === 'manual') {
+      const labels = ['方向键 / ' + (['up','left','down','right'] as const).map(keyLabel).join(' '),
+        keyLabel('focus'),keyLabel('z'),keyLabel('x'),keyLabel('c'),keyLabel('e'),keyLabel('q'),keyLabel('tab')];
+      this.manualEl.querySelectorAll('.m-keys kbd').forEach((el,i) => {
+        if (labels[i]) el.textContent = labels[i]!;
+      });
+    }
     if (screen === 'character') this.renderCharacter();
 
     this.menuBindings.get(screen)?.();
@@ -523,7 +482,11 @@ export class MenuUI {
 
   showResult(stats: RunStats): void {
     this.show('result');
+    this.resultEl.dataset.outcome = stats.outcome;
 
+    const epilogue = this.resultEl.querySelector<HTMLElement>('.r-epilogue')!;
+    epilogue.hidden = stats.outcome !== 'cleared';
+    epilogue.textContent = '塔已散去。数日后，山脚的湖面又有了倒影。';
     const g = gradeOf(stats);
     const gradeEl = this.resultEl.querySelector('#r-grade')!;
     gradeEl.textContent = g.letter;
@@ -538,8 +501,8 @@ export class MenuUI {
       ['难度', stats.difficulty.name],
       ['到达', `第 ${stats.actReached} / ${stats.totalActs} 幕`],
       ['用时', formatDuration(stats.elapsedSeconds)],
-      ['击破', String(stats.kills)],
-      ['蜃銭', String(stats.coins)],
+      ['擦弹', String(stats.graze ?? 0)],
+      [coinIcon, String(stats.coins)],
       ['卡组', `${stats.deckSize} 张（被动 ${stats.passiveCount}）`],
       ['续关', stats.continues > 0 ? `${stats.continues} 次` : '无'],
       ['结局', stats.outcome === 'cleared' ? '通关' : '放弃'],

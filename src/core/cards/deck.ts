@@ -36,6 +36,7 @@ export class Deck {
   private drawPauseLeft = 0;
   /** 距离下次自动抽牌的计时 */
   private drawTimer = 0;
+  get drawRemaining(): number { return DRAW_INTERVAL - this.drawTimer; }
 
   constructor(rng: Rng, deck: CardDef[] = createStarterDeck()) {
     this.pile = new Pile(deck, rng, DEFAULT_PILE);

@@ -1,3 +1,5 @@
+import { sfx } from './audio';
+import { cardText, coinIcon } from './currency';
 import { cardArt } from './cardArt';
 /**
  * 商店界面（DOM）。
@@ -40,10 +42,13 @@ export class ShopUI {
     this.root.className = 'shop-overlay hidden';
 
     this.root.innerHTML = `
+      <img class="guest guest-left" src="./art/chara/chara_mokou.png" alt="自机">
+      <img class="guest guest-right" src="./art/enemy/enemy_chiyi.png" alt="商人">
       <div class="shop-panel">
         <div class="shop-head">
-          <span class="shop-title">蜃景交易</span>
-          <span class="shop-coins">蜃銭 <b id="shop-coins">0</b></span>
+          <span class="shop-title">塔中小市</span>
+          <span class="shop-gift" hidden></span>
+          <span class="shop-coins">${coinIcon} <b id="shop-coins">0</b></span>
         </div>
         <div class="shop-hint" id="shop-hint"></div>
         <div class="shop-book">
@@ -55,6 +60,7 @@ export class ShopUI {
           <div class="shop-remove-list" id="shop-remove-list"></div>
         </div>
         <div class="shop-foot"></div>
+        <div class="shop-aside"></div>
       </div>
     `;
 
@@ -85,10 +91,23 @@ export class ShopUI {
    *
    * 所以这里传入 force=false，由 render 内部按签名判断是否需要重绘。
    */
-  show(shop: Shop, coins: number, allCards: CardDef[], pendingRemove: boolean): void {
+  show(shop: Shop, coins: number, allCards: CardDef[], pendingRemove: boolean, gift = 0, act = 0): void {
     const firstShow = !this.visible;
+    if (firstShow) {
+      sfx.draw();
+      const note = this.root.querySelector<HTMLElement>('.shop-gift')!;
+      const lines = [
+        '「咦？刚才在塔门口的你，怎么比我先到？」',
+        '「这盏灯我见过三次了。上次可没有影子。」',
+        '「留给你吧。往上的路，我就不陪你走了。」',
+        '「连天上的云，都印着同一条消息……」',
+      ];
+      this.root.querySelector('.shop-aside')!.textContent = act === 2 && !gift ? '' : lines[act];
+      note.hidden = gift === 0;
+      note.innerHTML = gift ? `临别赠礼　${coinIcon} +${gift}　已收下` : '';
+    }
     this.visible = true;
-    this.root.classList.remove('hidden');
+    this.root.classList.remove('hidden', 'leaving');
     // 首次打开必须强制绘制一次；之后交给签名判断
     this.render(shop, coins, allCards, pendingRemove, firstShow);
   }
@@ -99,10 +118,15 @@ export class ShopUI {
     this.hintEl.classList.remove('warn');
   }
 
-  hide(): void {
+  hide(fade = false): void {
     if (this.visible) menuCursor.unbind();
     this.visible = false;
-    this.root.classList.add('hidden');
+    if (fade) {
+      this.root.classList.add('leaving');
+      window.setTimeout(() => {
+        if (!this.visible) this.root.classList.add('hidden');
+      }, 250);
+    } else this.root.classList.add('hidden');
     this.lastSig = '';
   }
 
@@ -128,7 +152,7 @@ export class ShopUI {
     this.clearHint();
     this.root.querySelector('.shop-book')!.toggleAttribute('hidden', pendingRemove);
     this.root.querySelector('.shop-foot')!.innerHTML = pendingRemove
-      ? '<kbd>↑↓</kbd>选牌　<kbd>Z</kbd>焚符' : '<kbd>↑↓</kbd>选购　<kbd>Z</kbd>买下　<kbd>X</kbd>离开';
+      ? '<kbd>↑↓</kbd>选牌　<kbd>Z</kbd>焚符' : '<kbd>←→</kbd>选购　<kbd>Z</kbd>买下　<kbd>X</kbd>离开';
     // 商品列表
     this.listEl.innerHTML = '';
     for (const item of shop.state.items) {
@@ -147,19 +171,16 @@ export class ShopUI {
       const items: MenuItem[] = nodes.map((el, i) => ({
         el,
         onConfirm: () => {
-          if (!el.classList.contains('sold')) this.cb.onBuy(i);
+          if (!el.classList.contains('sold')) this.cb.onBuy(i); else sfx.denied();
         },
       }));
       const detail = this.root.querySelector('.shop-detail')!;
       const inspect = (index: number) => {
         const item = shop.state.items[index];
         if (!item) return;
-        const art = item.card ? cardArt(item.card.id) : null;
-        const seal = item.kind === 'remove_card' ? '焚' : item.kind === 'heal_life' ? '寿' : '符';
         detail.innerHTML = `
-          ${art ? `<img src="${art}" alt="">` : `<div class="shop-seal">${seal}</div>`}
           <h3>${item.name}</h3>
-          <p>${item.desc}</p>
+          <p>${cardText(item.desc)}</p>
           ${item.card?.energy != null ? `<small>消耗 ${item.card.energy} 点灵力</small>` : ''}`;
       };
       menuCursor.bind(items, {
@@ -200,7 +221,7 @@ export class ShopUI {
 
   private buildItem(item: ShopItem, coins: number): HTMLElement {
     const el = document.createElement('button');
-    el.className = 'shop-item';
+    el.className = item.card ? 'shop-item offer' : 'shop-item service';
     if (item.sold) el.classList.add('sold');
     if (!item.sold && coins < item.price) el.classList.add('expensive');
 
@@ -212,9 +233,10 @@ export class ShopUI {
     };
 
     el.innerHTML = `
+      ${item.card ? `<img class="si-art" src="${cardArt(item.card.id)}" alt="">` : `<span class="si-seal">${item.kind === 'remove_card' ? '焚' : item.kind === 'heal_life' ? '寿' : '符'}</span>`}
       <div class="si-kind">${kindLabel[item.kind] ?? ''}</div>
       <div class="si-name">${item.name}</div>
-      <div class="si-price">${item.sold ? '已售出' : `${item.price} 蜃銭`}</div>
+      <div class="si-price">${item.sold ? '已售出' : `${coinIcon} ${item.price}`}</div>
     `;
 
     // 点击已移除 —— 购买改由键盘游标统一处理（见 render 末尾的 bind）

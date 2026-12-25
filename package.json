@@ -12,6 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:audio": "node tests/e2e/audio.mjs",
+    "test:options": "node tests/e2e/options.mjs",
     "test:console": "node tests/e2e/console.mjs",
     "test:visual": "node tests/e2e/visual.mjs",
     "test:e2e": "node tests/e2e/current.mjs",

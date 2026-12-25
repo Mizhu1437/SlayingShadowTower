@@ -1,3 +1,7 @@
+import { pileIcon } from './pileIcon';
+import { keyLabel } from './preferences';
+import { cardArt } from './cardArt';
+import { cardText } from './currency';
 /** Q查看弃牌堆，E查看抽牌堆。再次按相同的键收起，战斗继续。 */
 import type { Pile } from '../core/cards/pile';
 import type { CardDef } from '../core/cards/def';
@@ -14,14 +18,14 @@ export class PileViewer {
   private root: HTMLElement;
   private listEl: HTMLElement;
   private titleEl: HTMLElement;
-  private buttons: Record<'draw' | 'discard', HTMLButtonElement>;
+  private icons: Record<Tab, HTMLElement>;
 
   private open = false;
   private tab: Tab = 'draw';
   /** 打开时的数据快照，避免边看边变 */
   private snapshot: CardDef[] = [];
-  private counts = { draw: 0, discard: 0, all: 0 };
-  /** 数据源。按钮点击时用它取最新内容，避免每帧传参 */
+  private counts = { draw: -1, discard: -1, all: -1 };
+  /** 上次同步的牌堆 */
   private pileRef: Pile | null = null;
   /** 上次渲染的内容签名，用于判断是否需要重建 */
   private lastSig = '';
@@ -52,42 +56,30 @@ export class PileViewer {
     // 战场两侧的快捷键提示
     const bar = document.createElement('div');
     bar.id = 'pile-bar';
-    bar.innerHTML = `
-      <button class="pv-btn" data-tab="discard">
-        <kbd>Q</kbd> 弃牌堆 <b id="pv-count-discard">0</b>
-      </button>
-      <button class="pv-btn" data-tab="draw">
-        <kbd>E</kbd> 抽牌堆 <b id="pv-count-draw">0</b>
-      </button>
-    `;
-    host.appendChild(bar);
-
-    const mk = (tab: 'draw' | 'discard'): HTMLButtonElement =>
-      bar.querySelector(`[data-tab="${tab}"]`) as HTMLButtonElement;
-
-    this.buttons = {
-      draw: mk('draw'),
-      discard: mk('discard'),
+    const makeIcon = (tab: Tab) => {
+      const icon = document.createElement('span');
+      icon.className = 'pv-btn';
+      icon.dataset.tab = tab;
+      if (tab === 'all') icon.id = 'deck-btn';
+      icon.title = TAB_LABEL[tab];
+      icon.setAttribute('role', 'group');
+      icon.setAttribute('aria-label', TAB_LABEL[tab]);
+      icon.innerHTML = `${pileIcon(tab)}<kbd></kbd><b id="pv-count-${tab}">0</b>`;
+      bar.appendChild(icon);
+      return icon;
     };
-
-    /*
-     * 底部两个按钮只作为**键位提示**，不再响应点击。
-     *
-     * 打开与切换统一由 main.ts 的 E / Q 处理：
-     *   E = 抽牌堆（向右展开）、Q = 弃牌堆（向左展开）
-     * 侧栏位置由 data-anchor 配合战斗样式控制。
-     */
+    this.icons = { discard: makeIcon('discard'), draw: makeIcon('draw'), all: makeIcon('all') };
+    host.appendChild(bar);
   }
 
   /**
-   * 每帧调用：只更新按钮上的数字，不重建面板。
+   * 每帧调用：只更新图标上的数字，不重建面板。
    *
    * 但面板打开时，牌堆内容会变（抽牌、弃牌、洗回），
    * 必须跟着刷新 —— 否则玩家看到的是打开那一刻的旧快照。
    * 用签名判断内容是否真的变了，避免无谓重建。
    */
   syncCounts(pile: Pile): void {
-    // 记住数据源，供按钮点击时读取
     this.pileRef = pile;
 
     // 面板打开时同步内容
@@ -102,25 +94,19 @@ export class PileViewer {
       }
     }
 
-    const draw = pile.drawCount;
-    const discard = pile.discardCount;
-    const all = pile.totalCards;
+    this.syncCount('draw', pile.drawCount);
+    this.syncCount('discard', pile.discardCount);
+    this.syncCount('all', pile.totalCards);
+  }
 
-    if (draw !== this.counts.draw) {
-      this.counts.draw = draw;
-      const el = document.getElementById('pv-count-draw');
-      if (el) el.textContent = String(draw);
+  private syncCount(tab: Tab, value: number) {
+    if (this.counts[tab] === value) return;
+    const count = this.icons[tab].querySelector('b')!;
+    count.textContent = String(value);
+    if (this.counts[tab] >= 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      count.animate([{ transform: 'scale(1.25)' }, { transform: 'scale(1)' }], 170);
     }
-    if (discard !== this.counts.discard) {
-      this.counts.discard = discard;
-      const el = document.getElementById('pv-count-discard');
-      if (el) el.textContent = String(discard);
-    }
-    if (all !== this.counts.all) {
-      this.counts.all = all;
-      const el = document.getElementById('pv-count-all');
-      if (el) el.textContent = String(all);
-    }
+    this.counts[tab] = value;
   }
 
   get isOpen(): boolean {
@@ -134,7 +120,7 @@ export class PileViewer {
   show(tab: Tab, pile?: Pile): void {
     this.open = true;
     this.tab = tab;
-    const key = tab === 'draw' ? 'E' : tab === 'discard' ? 'Q' : 'Tab';
+    const key = keyLabel(tab === 'draw' ? 'e' : tab === 'discard' ? 'q' : 'tab');
     this.root.querySelector('.pv-close')!.textContent = key + ' 收起';
 
     const src = pile ?? this.pileRef;
@@ -167,7 +153,7 @@ export class PileViewer {
 
   private syncActiveButton(): void {
     for (const tab of ['draw', 'discard'] as const) {
-      this.buttons[tab].classList.toggle('active', this.open && this.tab === tab);
+      this.icons[tab].classList.toggle('active', this.open && this.tab === tab);
     }
   }
 
@@ -195,9 +181,10 @@ export class PileViewer {
       const el = document.createElement('div');
       el.className = `pv-card ${card.type}`;
       el.innerHTML = `
+        <img class="pile-art" src="${cardArt(card.id)}" alt="">
         <span class="pv-name">${card.name}${n > 1 ? ` ×${n}` : ''}</span>
         <span class="pv-cost">${card.energy != null ? `灵力 ${card.energy}` : '被动'}</span>
-        <span class="pv-desc">${card.text ?? ''}</span>
+        <span class="pv-desc">${cardText(card.text)}</span>
       `;
       this.listEl.appendChild(el);
     }

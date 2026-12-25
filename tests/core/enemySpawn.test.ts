@@ -81,3 +81,18 @@ describe('敌人进场（回归：停在場外）', () => {
     }
   });
 });
+
+it('第一只小怪随波次出现，进场每帧等距且不会越过悬停点', () => {
+  const w = new World({ seed: 1 });
+  w.startAct(0);
+  w.step();
+  const enemy = w.enemies[0]!;
+  expect(enemy.y).toBeLessThan(0);
+  const y = enemy.y;
+  for (let i = 1; i <= 40; i++) {
+    w.step();
+    expect(enemy.y).toBeCloseTo(y + i * 112 / 60);
+  }
+  for (let i = 0; i < 120; i++) w.step();
+  expect(enemy.y).toBe(enemy.targetY);
+});

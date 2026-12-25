@@ -56,6 +56,7 @@ export class Player {
   focusing = false;
   /** 剩余无敌时间，>0 时不吃伤害 */
   invuln = 0;
+  readonly livesLimit = 9;
   lives = 3;
   /** 本局是否已经死亡（残机耗尽） */
   dead = false;
@@ -66,14 +67,14 @@ export class Player {
     this.x = x;
     this.y = y;
     this.cfg = cfg;
-    this.lives = cfg.lives;
+    this.lives = Math.min(this.livesLimit, cfg.lives);
   }
 
   reset(x: number, y: number): void {
     this.x = x;
     this.y = y;
     this.invuln = 0;
-    this.lives = this.cfg.lives;
+    this.lives = Math.min(this.livesLimit, this.cfg.lives);
     this.dead = false;
     this.focusing = false;
   }

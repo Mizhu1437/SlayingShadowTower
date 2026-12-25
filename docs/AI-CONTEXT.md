@@ -1,5 +1,9 @@
 # AI 协作上下文（AI-CONTEXT）
 
+> 2026-12-23界面复核　公开的波号见World.routeWave，包含无时限商店。WaveRunner和debugJumpToWave保留战斗索引。控制台已转换成公开波号。2026-12-25起相邻战斗波间隔2秒，由WaveRunner计时，期间World照常推进。幕间与同步报波见[StageFlow](../src/ui/stageFlow.ts)，键位见[preferences](../src/ui/preferences.ts)，小市两侧立绘使用现有资源。第四幕最终战的控制台指令是 `wave 4 4`。
+
+> 2026-12-23　标题与战场读取 `public/art/mirage/`。[幕题](../src/render/chapter.ts)共用中英文地名与标题。[敌人来源](../src/core/stage/origin.ts)同时影响掉落统计、实体退场与击破演出。界面金额使用[统一图标](../src/ui/currency.ts)，完整对话与独立角色美术待接入。
+
 > 2026-12-21更新　战斗背景随渲染时钟推进，位置由[布局](../src/ui/layout.ts)和[战斗样式](../src/ui/battle.css)同步。战斗两侧立绘停用。画面检查使用 `pnpm run test:visual --shots`。
 
 > 2026-12-20更新　下面是旧版接口快照。当前以[进度](../PROGRESS.md)和[测试说明](../tests/README.md)为准。新版自动进店、直接扫描碰撞、机体切换、卡面及调试开关等已变化。旧行号与故障清单不可直接用作当前结论。

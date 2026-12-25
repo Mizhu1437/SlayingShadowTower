@@ -8,6 +8,7 @@
  * 生成后必须校验，不通过就换种子重试 —— 不能让玩家遇到死局。
  */
 
+import { originOf } from './origin';
 import { derive, Rng } from '../rng';
 import type {
   ActStructure,
@@ -138,7 +139,7 @@ function genWave(
       typeId,
       x: Math.round(x * 1000) / 1000,
       y: Math.round(y * 1000) / 1000,
-      delay: Math.round(delay * 100) / 100,
+      delay: i === 0 ? 0 : Math.round(delay * 100) / 100,
     });
   }
 
@@ -159,9 +160,11 @@ function genWave(
 }
 
 /** 计算一幕的蜃銭总额 */
-function calcCoins(stage: StageDef, pool: EnemyPool): number {
+function calcCoins(stage: StageDef, pool: EnemyPool, act: number): number {
   let total = 0;
   for (const w of stage.waves) {
+    // 实体不会产生掉落。离场赠礼也不计入击破可获得的总额。
+    if (originOf(act, w.kind) !== 'mirage') continue;
     for (const s of w.spawns) {
       total += pool[s.typeId]?.coin ?? 0;
     }
@@ -193,13 +196,13 @@ export function generateStage(opts: GenOptions): StageGenResult {
     );
 
     const stage: StageDef = { actId: `act${actIndex + 1}`, waves };
-    const coinTotal = calcCoins(stage, pool);
+    const coinTotal = calcCoins(stage, pool, actIndex);
 
     const errors: string[] = [];
 
     // 校验 1：经济可达性
     if (minCoin > 0 && coinTotal < minCoin) {
-      errors.push(`蜃銭不足：${coinTotal} < ${minCoin}`);
+      errors.push(`掉落总额不足：${coinTotal} < ${minCoin}`);
     }
 
     // 校验 2：波次完整性

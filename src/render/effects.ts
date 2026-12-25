@@ -28,7 +28,7 @@ export interface Particle {
   size: number;
   color: number;
   /** 形状：dot 圆点 / shard 碎片 / ring 扩散环 */
-  kind: 'dot' | 'shard' | 'ring';
+  kind: 'dot' | 'shard' | 'ring' | 'paper';
   /** 阻力：越大减速越快 */
   drag: number;
   /** 旋转（仅 shard） */
@@ -82,7 +82,7 @@ export class Effects {
         maxLife: 0.75,
         size: 1.6 + this.rng.next() * 2.6,
         color,
-        kind: i % 3 === 0 ? 'shard' : 'dot',
+        kind: i % 3 === 0 ? 'paper' : 'dot',
         drag: 3.2,
         rot: this.rng.next() * 6.28,
         vrot: (this.rng.next() - 0.5) * 14,
@@ -219,6 +219,15 @@ export class Effects {
     });
   }
 
+  graze(x: number, y: number): void {
+    // 火花从判定点外侧向外飞，不遮住紧接着的敌弹。
+    for (const sign of [-1, 1]) {
+      this.push({ x: x + sign * 9, y: y + 2, vx: sign * 65, vy: -52,
+        life: .14, maxLife: .14, color: 0xffeda3, size: 1.5, kind: 'dot',
+        drag: .96, rot: 0, vrot: 0 });
+    }
+  }
+
   private push(p: Particle): void {
     if (this.particles.length >= MAX_PARTICLES) {
       // 满了就顶掉最老的：新的反馈比旧的尾巴重要
@@ -255,6 +264,16 @@ export class Effects {
         const grow = (1 - t) * Math.max(46, p.size * 11);
         g.circle(p.x, p.y, p.size + grow)
           .stroke({ width: 1.5 + 2.5 * t, color: p.color, alpha: alpha * 0.85 });
+      } else if (p.kind === 'paper') {
+        // 薄纸翻转后收成一线，先于可拾取的掉落消散。
+        const h = p.size * (1 + t), w = h * .64 * Math.cos(p.rot * 2);
+        const a = Math.cos(p.rot), b = Math.sin(p.rot);
+        const dx = w * a, dy = w * b, hx = -h * b, hy = h * a;
+        g.moveTo(p.x - dx - hx, p.y - dy - hy)
+          .lineTo(p.x + dx - hx, p.y + dy - hy)
+          .lineTo(p.x + dx + hx, p.y + dy + hy)
+          .lineTo(p.x - dx + hx, p.y - dy + hy).closePath()
+          .fill({ color: 0xfff1dc, alpha: alpha * .8 });
       } else if (p.kind === 'shard') {
         // 碎片：拉长的菱形，带旋转
         const len = p.size * (1.4 + t * 1.6);

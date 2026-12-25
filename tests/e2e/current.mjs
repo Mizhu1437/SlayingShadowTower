@@ -14,7 +14,7 @@ try {
   p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   p.on('response', r => { if (r.status() >= 400) errors.push(r.url()); });
   const press = k => p.keyboard.press(k);
-  const wait = f => p.waitForFunction(f, undefined, { timeout: 12000 });
+  const wait = f => p.waitForFunction(f, undefined, { timeout: 30000 });
   const snap = async name => {
     if (!process.argv.includes('--shots')) return;
     await p.waitForTimeout(600);
@@ -42,6 +42,7 @@ try {
   await p.waitForFunction(() => window.__world.phase === 'playing' &&
     !document.querySelector('#fade.on'), undefined, { timeout: 30000 });
   assert.equal(await p.evaluate(() => window.__world.character.id), 'type-c');
+  await p.waitForSelector('#interlude.battle', { state: 'attached' });
   await press('Escape');
   await p.waitForSelector('#pause-screen:not(.hidden)');
   await snap('pause');
@@ -52,6 +53,7 @@ try {
   assert.deepEqual(await p.evaluate(() => [window.__world.seed, window.__world.character.id]), [20261026, 'type-c']);
   // 截图等待期间自机停在弹道上。将按键检查与MISS后的禁用窗口隔离。
   await p.evaluate(() => window.__world.debug.set('invincible', true));
+  await p.waitForSelector('#interlude.battle', { state: 'attached' });
   // 打开控制台时松开方向键，输入命令不能消耗手牌或符卡，退出也不应漂移。
   await p.keyboard.down('ArrowRight');
   await press('Backquote');
@@ -102,7 +104,15 @@ try {
     assert.deepEqual(await advance(), ['shop', act, act === 3]);
     await p.waitForSelector('#shop-overlay:not(.hidden)');
     if (act === 0) {
+      assert.equal(await p.locator('.shop-overlay').evaluate(el => getComputedStyle(el).backdropFilter), 'none');
+      const fieldState = () => p.evaluate(() => [window.__world.elapsedSeconds,
+        window.__frame.fieldHost.getChildByLabel('backdrop', true).children[0].scale.x]);
+      const still = await fieldState();
+      await p.waitForTimeout(350);
+      assert.deepEqual(await fieldState(), still);
       await snap('shop');
+      assert.equal(await p.locator('.si-price .coin-mark').count(), 8);
+      assert.equal(await p.locator('.shop-gift').isVisible(), false);
       await press('z');
       await p.waitForSelector('.shop-item.sold');
       for (let i = 0; i < 5; i++) await press('ArrowRight');
@@ -112,8 +122,21 @@ try {
       await p.waitForSelector('.shop-remove.hidden', { state: 'attached' });
       assert.equal(await p.evaluate(() => window.__world.deck.pile.totalCards), 8);
     }
+    if (act === 2) {
+      assert.match(await p.locator('.shop-gift:visible').textContent(), /赠礼.*300/);
+      await snap('gift');
+    }
+    assert.equal(await p.locator('.si-art').count(), 5);
+    assert.equal(await p.locator('.guest').count(), 2);
+    assert.equal(await p.evaluate(() => window.__world.routeWave), act === 3 ? 3 : 13);
     await press('x');
-    await wait(() => window.__world.phase === 'playing');
+    if (act < 3) {
+      await p.waitForSelector('#interlude.summary');
+      await p.waitForTimeout(400);
+      if (!act) await snap('summary');
+      await press('z');
+    }
+    await wait(() => window.__world.phase === 'playing' && document.querySelector('#interlude.battle'));
     if (act === 0) {
       const coins = await p.evaluate(() => window.__world.coins);
       await p.keyboard.down('ArrowRight');
@@ -127,8 +150,14 @@ try {
   await wait(() => window.__world.waves.currentWave === 3 && window.__world.enemyBullets.aliveCount >= 20);
   await snap('final-boss');
   assert.deepEqual(await advance(), ['cleared', 3, false]);
+  await p.waitForSelector('#interlude.summary');
+  await p.waitForTimeout(400);
+  await press('z');
   await p.waitForSelector('.sc-result:not(.hidden)');
   await snap('result');
+  assert.equal(await p.locator('.r-epilogue').isVisible(), true);
+  assert.equal(await p.locator('.r-item .coin-mark').count(), 1);
+  assert.doesNotMatch(await p.locator('body').textContent(), /蜃銭|蜃钱|蜃錢|金币/);
   assert.equal(await p.textContent('#r-label'), '通关');
   await press('z');
   await wait(() => window.__world.phase === 'playing');

@@ -184,7 +184,7 @@ describe('波次倒计时 30 秒', () => {
     expect(t0 - t1).toBeCloseTo(1, 0);
   });
 
-  it('清完怪立刻进下一波，不等到时', () => {
+  it('全灭立即消弹，波间两秒能移动、回灵、推进抽牌，随后同步开波', () => {
     const w = new World({ seed: 1 });
     w.startAct(0);
 
@@ -203,11 +203,23 @@ describe('波次倒计时 30 秒', () => {
         e.fadeOut = 0;
       }
     }
+    w.enemyBullets.spawn(90, 80, 0, 0, 4, 10);
+    w.deck.energy.pay(1);
     w.step();
+    expect(w.enemyBullets.aliveCount).toBe(0);
+    expect(w.waves.betweenWaves).toBe(true);
+    const x = w.player.x, draw = w.deck.drawRemaining;
+    w.input = { dx: 1, dy: 0, focus: false };
+    for (let i = 0; i < 119; i++) w.step();
+    expect(w.player.x).toBeGreaterThan(x);
+    expect(w.deck.drawRemaining).toBeLessThan(draw);
+    expect(w.deck.energy.progress).toBeGreaterThan(0);
+    expect(w.waves.currentWave).toBe(1);
+    expect(w.aliveEnemyCount).toBe(0);
     w.step();
-
-    // 应该已经推进（此时才 6 秒多，远早于 30 秒）
-    expect(w.waves.currentWave).toBeGreaterThan(1);
+    expect(w.waves.currentWave).toBe(2);
+    expect(w.waves.waveRemainSeconds).toBeCloseTo(30);
+    expect(w.aliveEnemyCount).toBeGreaterThan(0);
   });
 
   it('倒计时结束会清空全屏敌人', () => {
@@ -219,25 +231,15 @@ describe('波次倒计时 30 秒', () => {
     const hadEnemies = w.enemies.filter((e) => !e.dead && e.targetable).length;
     expect(hadEnemies).toBeGreaterThan(0);
 
-    const waveBefore = w.waves.currentWave;
-
-    // 快进到超时。注意：推进发生的这一帧会清场，
-    // 但紧接着下一波立刻开始计时，所以要在推进的那一刻就检查。
-    let clearedAtAdvance = -1;
-    for (let i = 0; i < 1800; i++) {
-      const before = w.waves.currentWave;
-      w.step();
-      if (w.waves.currentWave > before) {
-        // 刚推进，此刻清场应已完成
-        clearedAtAdvance = w.enemies.filter(
-          (e) => !e.dead && e.targetable,
-        ).length;
-        break;
-      }
-    }
-
-    expect(w.waves.currentWave).toBeGreaterThan(waveBefore);
-    expect(clearedAtAdvance).toBe(0);
+    for (let i = 400; i < 1799; i++) w.step();
+    w.enemyBullets.spawn(90, 80, 0, 0, 4, 10);
+    w.step();
+    expect(w.waves.betweenWaves).toBe(true);
+    expect(w.waves.currentWave).toBe(1);
+    expect(w.aliveEnemyCount).toBe(0);
+    expect(w.enemyBullets.aliveCount).toBe(0);
+    expect(w.waves.debugSetWave(2)).toBe(true);
+    expect(w.waves.betweenWaves).toBe(false);
   });
 
   it('超时清场不给分、不掉钱', () => {
@@ -266,7 +268,7 @@ describe('波次倒计时 30 秒', () => {
     const w = new World({ seed: 1 });
     w.startAct(0);
 
-    for (let i = 0; i < 1900; i++) w.step();
+    for (let i = 0; i < 1920; i++) w.step();
     expect(w.waves.currentWave).toBeGreaterThan(1);
     expect(w.waves.phase).toBe('running');
   });

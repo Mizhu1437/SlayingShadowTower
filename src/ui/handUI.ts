@@ -1,3 +1,5 @@
+import { keyLabel } from './preferences';
+import { cardText } from './currency';
 import { cardArt } from './cardArt';
 /**
  * 手牌 UI（DOM 实现）。
@@ -15,7 +17,7 @@ import { resolveEffects } from '../core/cards/effects';
 export class HandUI {
   private readonly root: HTMLElement;
   private readonly cardEls: HTMLElement[] = [];
-  /** 左栏手牌数与上限 */
+  /** 牌扇右侧的手牌数与上限 */
   private readonly countEl: HTMLElement;
   private lastCountSig = '';
 
@@ -23,14 +25,11 @@ export class HandUI {
   private lastSig = '';
   private lastSelected = -1;
 
-  constructor(host: HTMLElement) {
+  constructor(private readonly host: HTMLElement) {
     this.root = document.createElement('div');
     this.root.className = 'hand-root';
 
-    this.countEl = document.createElement('div');
-    this.countEl.className = 'hand-count';
-    host.appendChild(this.countEl);
-
+    this.countEl = host.querySelector('#hand-size')!;
     host.appendChild(this.root);
   }
 
@@ -39,6 +38,7 @@ export class HandUI {
     this.cardEls.length = 0;
     this.lastSig = '';
     this.lastSelected = -1;
+    this.previewSig = '';
   }
 
   /** 先摘出打出的那一张。连续两张同名卡也能保留正确的动画位置。 */
@@ -86,9 +86,9 @@ export class HandUI {
       const cost = world.cardCost(card?.energy ?? 0);
       this.detail.innerHTML = card
         ? `<small>消耗 ${cost} 点灵力</small><h3>${escapeHtml(card.name)}</h3>
-           <p>${escapeHtml(card.text ?? '')}</p>${line}
-           <div class="key-hint"><kbd>C</kbd>切牌　${deck.energy.canPay(cost) ? '<kbd>Z</kbd>出牌' : '灵力不足'}</div>`
-        : '<small>等待抽牌</small><p><kbd>X</kbd>符卡</p>';
+           <p>${cardText(card.text)}</p>${line}
+           <div class="key-hint"><kbd>${keyLabel("c")}</kbd>切牌　${deck.energy.canPay(cost) ? `<kbd>${keyLabel("z")}</kbd>出牌` : '灵力不足'}</div>`
+        : `<small>等待抽牌</small><p><kbd>${keyLabel("x")}</kbd>符卡</p>`;
     }
 
     if (sig !== this.lastSig) {
@@ -115,6 +115,10 @@ export class HandUI {
     const cnt = `${deck.pile.handSize} / ${deck.pile.cfg.upper}`;
     if (cnt !== this.lastCountSig) {
       this.lastCountSig = cnt;
+      // 相邻牌横向错开0.75张，留出边牌散开、旋转和描边的宽度。
+      const span = Math.max(0, hand.length - 1) * .375 + (hand.length > 1 ? 1.06 : .74);
+      this.host.style.setProperty('--fan-span', String(span));
+      document.getElementById('bottom-left')!.style.setProperty('--fan-span', String(span));
       this.countEl.textContent = `手牌 ${cnt}`;
     }
   }
@@ -147,7 +151,7 @@ export class HandUI {
           <div class="card-cost">${cost >= 0 ? cost : '被'}</div>
         </div>
         <div class="card-name">${escapeHtml(shortName)}</div>
-        <div class="card-text">${escapeHtml(c.text ?? '')}</div>
+        <div class="card-text">${cardText(c.text)}</div>
       `;
 
       this.root.appendChild(el);

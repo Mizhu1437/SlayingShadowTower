@@ -4,11 +4,14 @@
  * 现在包含：位置、血量、体型、移动、被击中、以及可选的弹幕发射器。
  */
 
+import type { Origin } from './stage/origin';
 import { Emitter, type EmitterSpec } from './danmaku/emitter';
 import type { BulletField } from './danmaku/bulletField';
 import { EnemyStatus, WEAK_FIRE_FACTOR } from './status';
 
 export interface EnemyConfig {
+  origin?: Origin;
+  entrySpeed?: number;
   hp: number;
   radius: number;
   /** 得分 */
@@ -54,12 +57,13 @@ export class Enemy {
   radius = 12;
   score = 0;
   coin = 0;
+  readonly origin: Origin;
 
   /** 移动目标（简单直线插值，够 MVP 用） */
   targetX = 0;
   targetY = 0;
   /** 移动到位的速度 px/s */
-  moveSpeed = 900;
+  moveSpeed: number;
 
   /** 是否已死亡（等待清理） */
   dead = false;
@@ -87,11 +91,13 @@ export class Enemy {
   readonly status: EnemyStatus = new EnemyStatus();
 
   constructor(cfg: EnemyConfig, x: number, y: number, targetY?: number) {
+    this.moveSpeed = cfg.entrySpeed ?? 112;
     this.hp = cfg.hp;
     this.maxHp = cfg.hp;
     this.radius = cfg.radius;
     this.score = cfg.score;
-    this.coin = cfg.coin;
+    this.origin = cfg.origin ?? 'mirage';
+    this.coin = this.origin === 'mirage' ? cfg.coin : 0;
     this.x = x;
     this.y = y;
     this.targetX = x;
@@ -197,7 +203,7 @@ export class Enemy {
     const dx = this.targetX - this.x;
     const dy = this.targetY - this.y;
     const dist = Math.hypot(dx, dy);
-    if (dist > 1) {
+    if (dist > 0) {
       const move = Math.min(dist, this.moveSpeed * dt);
       this.x += (dx / dist) * move;
       this.y += (dy / dist) * move;
@@ -205,7 +211,7 @@ export class Enemy {
 
     // 到位后才开火。阶段切换的停火窗口内不开火，
     // 给玩家喘息与重新定位的时间。
-    if (this.emitter && bullets && dist <= 2 && this.phasePause <= 0) {
+    if (this.emitter && bullets && dist === 0 && this.phasePause <= 0) {
       if (this.fireCooldown > 0) {
         this.fireCooldown -= dt;
         if (this.fireCooldown > 0) return;

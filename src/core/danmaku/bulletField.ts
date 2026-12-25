@@ -30,6 +30,7 @@ export class BulletField {
   readonly life: Float32Array;
 
   // 状态
+  readonly grazed: Uint8Array;
   readonly state: Uint8Array;
 
   /** 空闲槽位栈，用于 O(1) 分配 */
@@ -61,6 +62,7 @@ export class BulletField {
     this.radius = new Float32Array(capacity);
     this.age = new Float32Array(capacity);
     this.life = new Float32Array(capacity);
+    this.grazed = new Uint8Array(capacity);
     this.state = new Uint8Array(capacity);
 
     // 初始时所有槽位都空闲，倒序压栈使得首个分配拿到 0 号槽
@@ -96,6 +98,7 @@ export class BulletField {
     this.ax[i] = ax;
     this.ay[i] = ay;
     this.radius[i] = radius;
+    this.grazed[i] = 0;
     this.age[i] = 0;
     this.life[i] = life;
     this.state[i] = BulletState.Alive;

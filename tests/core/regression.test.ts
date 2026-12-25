@@ -28,7 +28,7 @@ describe('整局推进与隔离', () => {
     w.startAct(0);
     w.debug.set('invincible', true);
     const visits: number[] = [];
-    for (let i = 0; i < 72000 && w.phase !== 'cleared'; i++) {
+    for (let i = 0; i < 80000 && w.phase !== 'cleared'; i++) {
       w.step();
       if (w.phase === 'shop') {
         visits.push(w.currentAct);
@@ -216,6 +216,7 @@ it('已满符卡的服务拒绝扣钱，留待下次交易', () => {
   const w = new World();
   w.debugJumpToShop(0);
   w.coins = 500;
+  w.debugSetSpells(9);
   expect(w.buyShopItem(7)).toEqual({ ok: false, reason: 'spell_full' });
   expect(w.shop.state.items[7]!.sold).toBe(false);
   expect(w.coins).toBe(500);

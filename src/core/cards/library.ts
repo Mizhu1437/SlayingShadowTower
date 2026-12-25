@@ -189,7 +189,7 @@ export const ACTIVE_POOL: CardDef[] = [
     rarity: 'common',
     price: 40,
     energy: 1,
-    text: '获得 30 蜃銭。',
+    text: '获得 ◉ 30。',
     effects: [{ op: 'gain_coin', value: 30 }],
     tags: ['economy'],
   },

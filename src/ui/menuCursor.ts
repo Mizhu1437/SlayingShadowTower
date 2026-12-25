@@ -172,6 +172,7 @@ export class MenuCursor {
   private adjust(dir: -1 | 1): void {
     const cur = this.items[this.index];
     if (cur?.onAdjust) {
+      sfx.move();
       cur.onAdjust(dir);
       return;
     }

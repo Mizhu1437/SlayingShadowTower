@@ -108,7 +108,7 @@ export class SpellSystem {
   /** 初始符卡数（用于重置） */
   readonly initialCards: number;
   /** 符卡上限（可被被动卡提升） */
-  cardsLimit = 3;
+  readonly cardsLimit = 9;
 
   phase: SpellPhase = 'idle';
 
@@ -128,8 +128,8 @@ export class SpellSystem {
   def: SpellCardDef;
 
   constructor(initialCards = 3, def: SpellCardDef = DEFAULT_SPELL) {
-    this.initialCards = initialCards;
-    this.cards = initialCards;
+    this.initialCards = Math.min(this.cardsLimit, initialCards);
+    this.cards = this.initialCards;
     this.def = { ...def };
   }
 

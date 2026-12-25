@@ -1,3 +1,4 @@
+import { cardText } from './currency';
 import { cardArt } from './cardArt';
 /**
  * 卡组总览（Tab 打开的大面板）。
@@ -120,7 +121,7 @@ export class DeckOverlay {
         ${n > 1 ? `<span class="dc-count">×${n}</span>` : ''}
       </div>
       <div class="dc-cost">${card.energy != null ? `灵力 ${card.energy}` : '被动'}</div>
-      <div class="dc-text">${card.text ?? ''}</div>
+      <div class="dc-text">${cardText(card.text)}</div>
     `;
     return el;
   }

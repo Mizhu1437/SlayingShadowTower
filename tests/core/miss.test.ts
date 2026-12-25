@@ -27,6 +27,7 @@ describe('符卡：消弹 + 全屏伤害', () => {
     const w = new World({ seed: 1 });
     w.startAct(0);
 
+    w.waves.reset(); // 隔离关卡首帧出怪
     // 放三个敌人
     const positions = [[100, 100], [200, 150], [300, 100]];
     for (const [x, y] of positions) {

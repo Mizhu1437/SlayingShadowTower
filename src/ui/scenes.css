@@ -1,0 +1,200 @@
+/* 难度轮播。扇面、题字、左右邻项共用一条视线。 */
+.sc.sc-diff { flex-direction:column; gap:min(4.7vh,4vw); }
+.d-stage { display:grid; width:min(94vw,155vh); grid-template-columns:1fr min(56vw,94vh) 1fr; align-items:center; }
+.d-center { position:relative; text-align:center; color:#49557f; transition:color .34s; }
+.d-center[data-difficulty="easy"] { color:#36616a; }
+.d-center[data-difficulty="hard"] { color:#91404a; }
+.d-center[data-difficulty="lunatic"] { color:#733b80; }
+.d-fan { display:block; width:100%; overflow:visible; filter:drop-shadow(0 1.2vh 2vh #05021288); }
+.d-ink { position:absolute; top:30%; width:100%; text-shadow:0 2px 6px #0c081d,0 0 22px #0c081d; }
+.d-name { color:#fff0ce; font:italic min(5.68vw,9.5vh)/1.05 Georgia,serif; letter-spacing:.036em; }
+.d-cn { font:min(2.5vw,4.2vh)/1.2 var(--display); margin-top:.24em; letter-spacing:.15em;
+  text-indent:.15em; color:#ffebd6; }
+.d-arrow { color:#d9c3b7; font:italic min(1.9vw,3.1vh) Georgia,serif; text-align:center;
+  letter-spacing:.06em; white-space:nowrap; padding-bottom:5vh; }
+.d-prev::before,.d-next::after { content:''; display:inline-block; width:.4em; height:.4em;
+  border:solid var(--gold); border-width:1px 1px 0 0; transform:rotate(-135deg); margin:0 .85em .08em; }
+.d-next::after { transform:rotate(45deg); }
+.sc-diff .d-foot { display:block; }
+.option-sheet::before { content:''; position:absolute; inset:.65vh; border:1px solid var(--line); pointer-events:none; }
+.sc-exit { flex-direction:column; gap:5vh; }
+.sc-exit h2,.option-sheet header { font:5.5vh var(--display); text-align:center; color:#ffdeb4; }
+.sc-exit .m-row { justify-content:center; padding:0; }
+.option-sheet { width:min(66vw,94vh); padding:5vh 6vh; border-block:3px double #c49768;
+  background:var(--paper),linear-gradient(130deg,#292039ee,#0d1227fa); background-blend-mode:soft-light; }
+.option-rows { margin:3vh 0; }
+.option-rows.binding { display:grid; grid-template-columns:1fr 1fr; gap:0 2vw; }
+.option-line { display:flex; align-items:center; justify-content:space-between; padding:0 1.6em; height:8vh;
+  font:min(1.9vw,2.8vh) var(--display); border-bottom:1px solid var(--line); }
+.option-line.focused { background:var(--brush); color:#ffebcf; }
+.option-line strong { font:2.25vh var(--reading); color:var(--gold); display:flex; align-items:center; gap:2vw; }
+.option-line i { display:block; height:.8vh; width:16vw; background:linear-gradient(90deg,#ffdead var(--value),#948aab55 0); }
+.option-note,.option-sheet footer { font:1.96vh var(--reading); text-align:center; color:var(--gold); }
+.option-sheet footer { margin-top:2vh; color:var(--mist); }
+
+/* 幕间演出 */
+#interlude { position:fixed; inset:0; z-index:310; pointer-events:none; text-align:center; color:#ffe8ba; }
+#interlude:not([hidden]) { display:grid; place-items:center; }
+.chapter,.summary { background:linear-gradient(90deg,#09091e6b,#0d0b22db 50%,#09091e77),var(--landscape) center 45%/cover; }
+#interlude[data-stage="1"] { --landscape:url('/art/mirage/title.webp'); }
+#interlude[data-stage="2"] { --landscape:url('/art/mirage/act2.webp'); }
+#interlude[data-stage="3"] { --landscape:url('/art/mirage/act3.webp'); }
+#interlude[data-stage="4"] { --landscape:url('/art/mirage/act4.webp'); }
+.chapter { animation:veil 2.1s both; }
+.summary::before { content:''; position:absolute; inset:0; background:#040315; animation:lift .65s both; }
+@keyframes lift { from{opacity:1} to{opacity:0} }
+.act-title { position:relative; width:min(87vw,124vh); text-shadow:0 3px 12px #000; animation:ink .75s both; }
+.act-title::before { content:''; position:absolute; z-index:-1; width:100%; height:110%; top:-5%; left:0;
+  background:radial-gradient(ellipse,#15102999,transparent 70%); }
+.act-title span::before,.act-title span::after { content:''; display:inline-block; width:11vw; height:1px; margin:0 2vw .36em;
+  background:linear-gradient(90deg,transparent,var(--gold)); }
+.act-title span::after { transform:scaleX(-1); }
+.summary .act-title h1 { font-size:9vh; }
+.summary .act-title section { padding-block:3vh; border-block:1px solid var(--line); margin:4vh auto 2vh; width:80%; }
+.summary small { font:2vh var(--reading); color:#e2cfba; }
+.act-title span { font:3.45vh var(--reading); letter-spacing:.34em; }
+.act-title h1 { margin:3vh 0; font: min(14.5vh,12vw) var(--display); letter-spacing:.15em; text-indent:.15em; }
+.act-title h1::after { content:''; width:5vh; height:6vh; background:var(--seal); display:inline-block; position:absolute; }
+.act-title em { font:italic 3.6vh Georgia; letter-spacing:.14em; }
+.act-title section { display:flex; justify-content:center; gap:6vw; font:2.5vh var(--reading); }
+.act-title b { display:block; margin-top:.7vh; font:italic 4.8vh Georgia; color:#fff9ee; }
+.act-title p { margin-top:8vh; font:2.35vh var(--reading); }
+.wave-title { width:var(--field-w); padding-block:1.15vh; margin-bottom:6vh; background:linear-gradient(90deg,transparent,#121023aa 32% 68%,transparent);
+  animation:call 1s both; }
+.wave-title:only-child { animation-play-state:paused; animation-delay:var(--wave-time,0s); }
+.wave-title span { display:block; font:1.95vh var(--reading); letter-spacing:.17em; }
+.wave-title i { font:italic 2.55vh Georgia; letter-spacing:.13em; }
+.wave-title b { margin-left:1em; font:3.6vh var(--display); letter-spacing:.15em; }
+#interlude.clear { animation:blacken 1.65s both; }
+.clear-type { font:italic min(12vw,16vh) Georgia; text-shadow:0 3px 28px #150934; animation:call 1.65s both; }
+@keyframes blacken { 0%{background:#04031500} 40%{background:#04031599} 100%{background:#040315} }
+@keyframes ink { from{opacity:0;transform:translateY(3vh)} to{opacity:1;transform:none} }
+@keyframes call { 0%{opacity:0;transform:translateX(-4vh)} 22%,74%{opacity:1;transform:none} 100%{opacity:0;transform:translateX(4vh)} }
+@keyframes veil { 0%,78%{opacity:1} 100%{opacity:0} }
+.merchant-arrival { position:absolute; height:31vh; top:11vh; left:50%; transform:translateX(-50%);
+  mask-image:linear-gradient(black 60%,transparent); animation:descend .67s .45s both; }
+@keyframes descend { from { opacity:0; transform:translate(-50%,-12vh); } }
+.shop-overlay.leaving { animation:lift .25s forwards; pointer-events:none; }
+
+/* 暂停不盖战场。 */
+#pause-screen { justify-content:flex-start; padding-left:var(--inset); }
+#pause-screen.closing { pointer-events:none; animation:iris-out .18s forwards; }
+@keyframes iris-out { from{opacity:1} to{opacity:0;transform:translateX(-2vw)} }
+#pause-screen .p-blur { background:#06091a35; backdrop-filter:none; }
+.p-panel { width:var(--panel); gap:3vh; padding:4vh 0; }
+.p-row,.p-row.focused { width:90%; min-width:0; font-size:min(2.95vh,1.9vw); }
+.p-menu { width:100%; }
+.p-help { font-size:min(1.45vh,1.06vw); }
+body:has(#pause-screen:not(.hidden)) :is(#card-detail,#passive-slots) { opacity:.08; }
+.sc.sc-result { background:linear-gradient(90deg,#08091af5 10%,#07071baf 55%,#1f142221),url('/art/mirage/title.webp') center/cover; justify-content:flex-start; }
+.sc-result .r-wrap { width:min(56vw,90vh); margin-left:6vw; animation:ink .65s both; gap:2.3vh; }
+.sc-result .r-panel { width:100%; padding:3.6vh 4vw; border:0; box-shadow:none;
+  background:linear-gradient(90deg,transparent,#13132aae 20% 80%,transparent); }
+.sc-result .r-grid { border-top:1px solid var(--line); }
+.sc-result #r-grade { top:4%; font-size:8vh; }
+.sc-result .r-label { font:4.6vh var(--display); }
+.sc-result .r-score { font:italic 7.5vh Georgia; color:var(--gold); }
+.sc-result .r-grid { gap:1.7vh 3vw; padding-top:2vh; }
+.sc-result .r-item { font-size:min(1.44vw,2.15vh); }
+.sc-result .r-grade { font-size:9vh; right:4%; top:5%; animation:stamp .38s .38s both; }
+@keyframes stamp { from { opacity:0; transform:scale(1.65) rotate(12deg); } }
+.sc-result .r-actions { flex-direction:row; gap:1vw; }
+.sc-result .r-actions .m-row { width:min(21vw,35vh); }
+
+/* HUD */
+#stage { width:100vw; height:100vh; }
+#stage canvas { width:100%; height:100%; }
+#top-status { top:18vh; gap:1.25vh; align-items:flex-start; padding:1.9vh 0 3vh; }
+#top-status .ts-row { display:grid; grid-template-columns:3.7em 1fr; gap:.35em; text-align:left; }
+#top-status .ts-stars,#top-status .ts-spells { justify-content:flex-start; gap:.18em; }
+#lives-row .life-heart,#spell-row .spell-tag { width:min(1.7vh,calc((var(--panel) - 5.8em)/9)); height:1.96vh; }
+.score-line { display:flex; align-items:center; gap:1.8em; color:var(--gold); }
+.score-line b { font:italic min(3.55vh,2.36vw) Georgia; }
+#pilot { margin:0; }
+.ts-wave-bar { position:relative; overflow:visible; margin:1.25vh 0 0; width:95%; }
+#wave-marks svg { position:absolute; top:50%; width:1.45em; transform:translate(-50%,-50%); background:#121629;
+  stroke:#f7daae; stroke-width:1.9; fill:none; border-radius:50%; }
+#run-seed { top:72vh; }
+#passive-slots { top:55vh; }
+#passive-slots .ps-slot { height:9vh; }
+/* 两组读数随扇面收放，贴近手牌，空出战斗框。 */
+#energy-track { width:100%; height:.82vh; background:#061124; border:1px solid #83c5ec7a;
+  transform:skewX(-24deg); box-shadow:0 0 .7vh #6acfff38; }
+#energy-track i { display:block; height:100%; transform-origin:left; background:linear-gradient(90deg,#438edc,#9cf4ff 85%,white);
+  box-shadow:0 0 .75vh #74dcffab; }
+#energy-track.full i { background:linear-gradient(90deg,#6aafe0,#bffbff); }
+#draw-status { color:var(--gold); font:2.1vh/1.4 var(--reading); letter-spacing:0; }
+#draw-status.warn { color:#ff9c87; text-shadow:0 0 10px #fd613d88; }
+@media (orientation:landscape){
+  #bottom-left,#hand-area .hand-count {
+    --side-gap:calc(50vw + var(--fan-span,2) * var(--card-w));
+    top:auto; bottom:2.8vh; width:14vh; height:6.3vh;
+    display:flex; flex-direction:column; justify-content:space-between; gap:0;
+    margin:0; white-space:nowrap; font:2.25vh/1.4 var(--reading); letter-spacing:.04em;
+    color:#ffecd4; text-shadow:0 1px 5px #050515; transition:inset .21s ease-out;
+  }
+  #bottom-left { left:auto; right:var(--side-gap); align-items:flex-end; padding-bottom:.95vh; }
+  #bottom-left .bl-group { width:100%; gap:0; justify-content:space-between; }
+  #bottom-left .bl-label { color:#cdeaff; min-width:0; letter-spacing:0; }
+  #energy-pips { gap:.17vh; align-items:center; }
+  #energy-pips img { width:2.14vh; height:2.14vh; }
+  #energy-pips::after { margin-left:.16em; font:italic 2.7vh Georgia; }
+  #hand-area .hand-count { left:var(--side-gap); align-items:flex-start; }
+}
+@media (min-aspect-ratio:1) and (max-aspect-ratio:8/5) {
+  #pile-bar { --tile:min(7vh,calc(var(--field-x) * .31)); inset-inline:1vw; gap:1.7vh; }
+  #hand-area .hand-count { width:11.5vh; }
+}
+@media (min-aspect-ratio:1) and (max-aspect-ratio:5/4) {
+  :root { --card-w:9vw; }
+  #pile-bar { --tile:4.8vw; gap:1.2vw; }
+}
+#pile-viewer { width:min(calc(var(--field-x) - 1.2vw),49vh); max-height:73vh; bottom:13.5vh;
+  font-size:min(2vh,1.35vw); left:auto; right:calc(100vw - var(--field-x) + .6vw); }
+#pile-viewer[data-anchor=right] { right:auto; left:calc(100vw - var(--field-x) + .6vw); }
+.pv-card { display:grid; grid-template-columns:23% 1fr auto; align-items:center; gap:.24em .7em; }
+.pile-art { width:100%; aspect-ratio:1; object-fit:cover; grid-row:span 2; outline:1px solid var(--line); }
+.pv-desc { grid-column:2/4; }
+.pv-cost { white-space:nowrap; }
+
+/* 小市 */
+body:has(.shop-overlay:not(.hidden)) :is(#passive-slots,#act-banner,#card-detail,#top-status,#bottom-left,#hand-area,#pile-bar,#run-seed,.bf-title) { visibility:hidden; }
+.shop-overlay { backdrop-filter:none; background:linear-gradient(0deg,#080815e0, #08081530 76%); overflow:hidden; }
+.guest { position:absolute; bottom:-6vh; width:37vw; height:92vh; object-fit:contain; object-position:bottom; pointer-events:none;
+  filter:drop-shadow(0 1vh 2vh #02030d99); mask-image:linear-gradient(black 74%, transparent); animation:arrival .62s both; }
+.guest-left { left:-6vw; --from:-6vw; }
+.guest-right { right:-6vw; --from:6vw; }
+@keyframes arrival { from {opacity:0;transform:translateX(var(--from))} }
+.shop-panel { width:min(57vw,105vh); padding:2.6vh 2vw; background:var(--paper),linear-gradient(135deg,#29213af7,#11152cf7 67%,#2b1b2af7);
+  color:#efe1cd; background-blend-mode:soft-light; border-block:3px double #d9b789; box-shadow:0 12px 44px #050412ab; animation:ink .55s both; }
+.shop-head { border-color:var(--line); }
+.shop-title,.shop-coins b,.shop-coins,.shop-gift { color:var(--gold); }
+.shop-title { font-size:min(4.4vh,3vw); }
+.shop-panel .shop-book:not([hidden]) { display:flex; flex-direction:column; gap:1.25vh; }
+.shop-list { display:grid; grid-template-columns:repeat(15,minmax(0,1fr)); gap:2.1vh .7vw; padding:3.4vh 0 0; }
+.shop-list .shop-item { position:relative; display:flex; flex-direction:column; grid-column:span 3; padding:.7vh .34vw 1.2vh; min-width:0;
+  border:1px solid #84725d; background:linear-gradient(#332435,#111226); gap:.6vh; align-items:center; justify-content:center;
+  transition:transform .18s,box-shadow .18s; }
+.shop-list .shop-item.focused { background:linear-gradient(#904035,#341d2c); transform:translateY(-1vh);
+  border-color:#ffdfa1; box-shadow:0 0 0 2px #8e5938,0 0 16px #ffbe6950; }
+.shop-item .si-art { width:100%; aspect-ratio: .82; object-fit:cover; }
+.shop-list .shop-item .si-name { font:min(1.38vw,2.35vh)/1.12 var(--display); color:#ffeace; text-align:center; flex:none; min-width:0; white-space:normal; }
+.shop-list .si-kind { font:min(.94vw,1.45vh) var(--reading); color:var(--mist); width:auto; }
+.shop-list .si-price { font:min(1.34vw,2.15vh) Georgia; color:var(--gold); margin:0; min-width:0; }
+.shop-list .expensive .si-price { color:#ff9b92; }
+.shop-list .service { grid-column:span 5; flex-direction:row; gap:.55vw; padding:.7vh .3vw; background:transparent; }
+.service .si-kind { display:none; }
+.si-seal { font:2.35vh var(--display); border:1px solid #ed8463; color:#fb936d; padding:1px; transform:rotate(-7deg); }
+.shop-detail { min-height:12vh; justify-content:center; gap:.6vh; padding:.85vh 0; border-block:1px solid var(--line); }
+.shop-detail h3 { color:var(--gold); font-size:3vh; }
+.shop-detail p,.shop-detail small { margin:0; color:#eeeaee; }
+.shop-foot { color:var(--mist); margin:2vh 0 0; font-size:min(1.15vw,1.9vh); }
+.shop-foot kbd,.shop-aside { color:var(--gold); }
+.shop-aside { font-size:min(1.02vw,1.7vh); }
+.shop-hint.warn,.shop-remove-title { color:#ff9b87; }
+.shop-remove .sri-name,.shop-remove .sri-cost { color:#ffe8cb; }
+@media(prefers-reduced-motion:reduce) {
+  #interlude,#interlude *,#pause-screen,.shop-panel,.guest,.merchant-arrival,.d-center,.sc-result * { animation:none!important; transition:none!important; }
+  #interlude.clear { background:#07071a99; }
+  .summary::before { display:none; }
+}

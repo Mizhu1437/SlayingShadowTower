@@ -23,6 +23,18 @@ export interface RunnerHooks {
 export class WaveRunner {
   phase: RunnerPhase = 'idle';
 
+  constructor(private readonly gapSeconds = 0) {}
+
+  // 只冻结出怪时间轴。波号保留到下一波实际开始，商店和结算各有独立演出。
+  private gapLeft = 0;
+  get betweenWaves(): boolean { return this.gapLeft > 0; }
+
+  get allDefeated(): boolean {
+    const wave = this.currentWaveDef;
+    return !!wave && wave.clearOn !== 'timeout' && this.spawnCursor >= wave.spawns.length
+      && this.hooks?.aliveCount() === 0;
+  }
+
   private stage: StageDef | null = null;
   private waveIndex = 0;
   private waveTime = 0;
@@ -53,7 +65,7 @@ export class WaveRunner {
   /** 本波剩余秒数（供 HUD 显示倒计时） */
   get waveRemainSeconds(): number {
     const w = this.currentWaveDef;
-    if (!w) return 0;
+    if (!w || this.betweenWaves) return 0;
     return Math.max(0, w.duration - this.waveTime);
   }
 
@@ -74,6 +86,8 @@ export class WaveRunner {
   }
 
   start(stage: StageDef, hooks: RunnerHooks, pauseAfterWave = -1): void {
+    this.gapLeft = 0;
+    this.waveTimedOut = false;
     this.pauseAfterWave = pauseAfterWave;
     this.pausedMidway = false;
     this.stage = stage;
@@ -102,6 +116,7 @@ export class WaveRunner {
 
   reset(): void {
     this.phase = 'idle';
+    this.gapLeft = 0;
     this.waveTimedOut = false;
     this.pauseAfterWave = -1;
     this.pausedMidway = false;
@@ -115,10 +130,18 @@ export class WaveRunner {
 
   /**
    * 推进一个逻辑步。
-   * 返回本步是否切换到了下一波（供 UI 播提示）。
+   * 返回本步是否结束了一波，供World立即清场。
    */
   step(dt: number): boolean {
     if (this.phase !== 'running' || !this.stage || !this.hooks) return false;
+
+    if (this.betweenWaves) {
+      this.gapLeft -= dt;
+      if (this.gapLeft > 1e-9) return false;
+      dt = Math.max(0, -this.gapLeft);
+      this.gapLeft = 0;
+      this.nextWave();
+    }
 
     const wave = this.stage.waves[this.waveIndex];
     if (!wave) {
@@ -140,38 +163,19 @@ export class WaveRunner {
     }
 
     // 2. 判断本波是否结束
-    const allSpawned = this.spawnCursor >= wave.spawns.length;
-
-    let finished = false;
-    let timedOut = false;
-
-    if (wave.clearOn === 'all_dead') {
-      // 必须先把敌人全部生成完，且场上清空，才算结束
-      finished = allSpawned && this.hooks.aliveCount() === 0;
-    } else if (wave.clearOn === 'either') {
-      // 全灭 或 到时，满足其一即结束。
-      const allDead = allSpawned && this.hooks.aliveCount() === 0;
-      const timeUp = this.waveTime >= wave.duration;
-      finished = allDead || timeUp;
-      // 只有"到时且还有敌人活着"才算超时收场
-      timedOut = timeUp && !allDead;
-    } else {
-      // timeout：到时即结束
-      finished = this.waveTime >= wave.duration;
+    const defeated = this.allDefeated;
+    const limit = wave.clearOn === 'all_dead' ? wave.duration * 2 : wave.duration;
+    if (!defeated && this.waveTime + 1e-9 < limit) return false;
+    this.waveTimedOut = !defeated;
+    if (this.waveIndex + 1 < this.stage.waves.length && this.waveIndex !== this.pauseAfterWave) {
+      this.gapLeft = this.gapSeconds;
     }
+    if (!this.betweenWaves) this.nextWave();
+    return true;
+  }
 
-    // 硬超时兜底：避免因为敌人卡在场上导致永远无法推进
-    if (!finished && this.waveTime >= wave.duration * 2) {
-      finished = true;
-      timedOut = this.hooks.aliveCount() > 0;
-    }
-
-    if (!finished) return false;
-
-    // 记录本波是否超时收场，供 World 清场
-    this.waveTimedOut = timedOut;
-
-    // 进入下一波
+  private nextWave(): void {
+    if (!this.stage) return;
     this.waveIndex++;
     this.waveTime = 0;
     this.spawnCursor = 0;
@@ -185,7 +189,6 @@ export class WaveRunner {
       this.pausedMidway = true;
       this.phase = 'idle';
     }
-    return true;
   }
 
   /** 本波已生成敌人数 */
@@ -210,6 +213,7 @@ export class WaveRunner {
     const total = this.stage.waves.length;
     if (total === 0) return false;
 
+    this.gapLeft = 0;
     this.waveIndex = Math.max(0, Math.min(index, total - 1));
     this.waveTime = 0;
     this.spawnCursor = 0;

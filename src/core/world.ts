@@ -35,6 +35,7 @@ import {
   type CharacterDef,
 } from './character';
 import { executeEffects, resolveEffects, type EffectContext } from './cards/effects';
+import { originOf, FAREWELL_GIFT } from './stage/origin';
 import { WaveRunner } from './stage/waveRunner';
 import { generateStage } from './stage/generator';
 import { ENEMY_POOL } from './stage/enemies';
@@ -158,7 +159,22 @@ export class World {
 
   /** 得分与金钱 */
   score = 0;
+  graze = 0;
+  static readonly GRAZE_POINTS = 50;
+
+  // 商店有独立波号，无时限。生成器仍按战斗波计算种子。
+  route: (import('./stage/types').WaveKind | 'shop')[] = [];
+  get routeWave(): number {
+    const shop = this.route.indexOf('shop') + 1;
+    if (this.phase === 'shop') return shop;
+    if (this.actCleared) return this.route.length;
+    const n = this.waves.currentWave;
+    return n + (shop > 0 && n >= shop ? 1 : 0);
+  }
   coins = 0;
+  /** 单局只发一次。用独立金额记录，便于商店展示赠礼来源。 */
+  private receivedGift = false;
+  shopGift = 0;
 
   /** 已击破的敌人数 */
   kills = 0;
@@ -189,7 +205,7 @@ export class World {
   lastEffectLog: { op: string; detail: string }[] = [];
 
   /** 波次运行器（P3） */
-  readonly waves: WaveRunner = new WaveRunner();
+  readonly waves: WaveRunner = new WaveRunner(2);
 
   /** 幕间商店 */
   readonly shop: Shop = new Shop();
@@ -310,6 +326,8 @@ export class World {
     // 结构：1 精英 + 道中BOSS + 关底BOSS → 索引 0/1/2，道中BOSS 是第 1 波
     const midwayPause = actIndex === 3 ? 1 : -1;
 
+    this.route = result.stage.waves.map(w => w.kind);
+    this.route.splice(midwayPause < 0 ? this.route.length : midwayPause + 1, 0, 'shop');
     this.waves.start(result.stage, {
       spawn: (typeId: string, nx: number, ny: number) => {
         const cfg = ENEMY_POOL[typeId];
@@ -327,7 +345,8 @@ export class World {
           ? FIELD_H * 0.18
           : FIELD_H * (0.15 + this.rng.next() * 0.22);
 
-        this.spawnEnemy(cfg, px, py, restY);
+        const origin = originOf(actIndex, this.waves.currentWaveDef!.kind);
+        this.spawnEnemy({ ...cfg, origin, entrySpeed: isBoss || isMid ? 900 : 112 }, px, py, restY);
       },
       aliveCount: () => this.aliveEnemyCount,
     }, midwayPause);
@@ -440,9 +459,14 @@ export class World {
     this.flow.phase = 'playing';
     if (!this.startAct(actIndex)) return false;
 
-    // 直接标记本幕完成
-    this.debugClearAct();
-
+    this.cardShots.clear();
+    this.coinDrops.length = 0;
+    this.pendingRemoveCard = false;
+    if (actIndex === 3) {
+      this.waves.debugSetWave(1);
+      this.waves.step(9999);
+    } else this.debugClearAct();
+    this.enemies.length = this.pendingSpawns.length = 0;
     return this.enterShop();
   }
 
@@ -453,7 +477,7 @@ export class World {
 
   /** 调试用：设置残机 */
   debugSetLives(n: number): void {
-    this.player.lives = Math.max(1, Math.floor(n));
+    this.player.lives = Math.min(this.player.livesLimit, Math.max(1, Math.floor(n)));
     this.player.dead = false;
   }
 
@@ -576,6 +600,7 @@ export class World {
       seed: this.seed,
       difficulty: this.difficulty,
       score: this.score,
+      graze: this.graze,
       kills: this.kills,
       coins: this.coins,
       // currentAct 从 0 起，展示用 1 起；打完最后一幕时 actsCleared 已是总数
@@ -601,6 +626,7 @@ export class World {
     if (!this.actCleared && !midway) return false;
     if (!this.flow.enterShop()) return false;
 
+    this.shopGift = 0;
     this.shopAfterMidway = midway;
 
     if (!midway) this.actsCleared = this.currentAct + 1;
@@ -652,6 +678,9 @@ export class World {
       return { ok: false, reason: 'passive_slots_full' };
     }
 
+    if (item.kind === 'heal_life' && this.player.lives >= this.player.livesLimit) {
+      return { ok: false, reason: 'life_full' };
+    }
     if (item.kind === 'restore_spell' && this.spell.cards >= this.spell.cardsLimit) {
       return { ok: false, reason: 'spell_full' };
     }
@@ -790,7 +819,7 @@ export class World {
         self.clearNearbyBullets(self.player.x, self.player.y, radius);
         return before - self.enemyBullets.aliveCount;
       },
-      healLife: (n) => { self.player.lives += n; },
+      healLife: (n) => { self.player.lives = Math.min(self.player.livesLimit, self.player.lives + n); },
       gainEnergy: (v: number) => self.deck.energy.gain(v),
       gainCoin: (v: number) => { self.coins += v; return v; },
       restoreSpell: (v: number) => {
@@ -841,12 +870,9 @@ export class World {
     this.deck.step(LOGIC_DT);
 
     // 波次推进（P3）：按时间轴生成敌人、判断本波是否结束
-    this.waves.step(LOGIC_DT);
-
-    // 本波若因倒计时结束而收场，清空全场敌人（不给分、不掉钱）
-    if (this.waves.waveTimedOut) {
-      this.waves.waveTimedOut = false;
-      this.clearFieldOnTimeout();
+    if (this.waves.step(LOGIC_DT)) {
+      this.enemyBullets.clear();
+      if (this.waves.waveTimedOut) this.clearFieldOnTimeout();
     }
 
     // MISS 保护期（禁止放符卡）计时
@@ -914,6 +940,9 @@ export class World {
     // 6. 自机子弹 vs 敌人
     this.resolveShotHits();
 
+    // 最后一击可能来自本帧的持续伤害或卡牌弹，须在碰撞判定前消弹。
+    if (this.enemyBullets.aliveCount && this.waves.allDefeated) this.enemyBullets.clear();
+
     // 7. 敌弹推进
     this.enemyBullets.integrate(LOGIC_DT * this.bulletSlowFactor);
 
@@ -943,8 +972,11 @@ export class World {
     if (this.actCleared && this.currentAct === World.TOTAL_ACTS - 1) {
       this.actsCleared = World.TOTAL_ACTS;
       this.flow.onCleared();
-    } else {
-      this.enterShop();
+    } else if (this.enterShop() && this.currentAct === 2 && !this.receivedGift) {
+      // 战后告别，包括双方僵持到时限。直接调试进店不会伪造这次相遇。
+      this.receivedGift = true;
+      this.shopGift = Math.max(1, Math.round(FAREWELL_GIFT * this.difficulty.coinDropMul));
+      this.coins += this.shopGift;
     }
   }
 
@@ -1003,7 +1035,6 @@ export class World {
     const py = this.player.y;
     const pr = this.player.cfg.hitRadius;
 
-    // 先重建网格，只查自机附近 3×3 格
     // 每帧只查一个自机。顺序扫描无需建网格，也不受邻域缓冲区容量限制。
     for (let j = 0; j < this.enemyBullets.scanLimit; j++) {
       if (this.enemyBullets.state[j] !== 1) continue;
@@ -1011,7 +1042,14 @@ export class World {
       const dx = px - this.enemyBullets.x[j]!;
       const dy = py - this.enemyBullets.y[j]!;
       const rr = pr + this.enemyBullets.radius[j]!;
-      if (dx * dx + dy * dy <= rr * rr) {
+      const d2 = dx * dx + dy * dy;
+      if (d2 > rr * rr) {
+        if (this.spell.phase === 'idle' && d2 <= (rr + 12) ** 2 && !this.enemyBullets.grazed[j]) {
+          this.enemyBullets.grazed[j] = 1;
+          this.graze++;
+          this.score += World.GRAZE_POINTS;
+        }
+      } else {
         // 不立即扣命——先进入决死窗口，给玩家按 X 的机会
         this.playerHitThisStep = true;
         this.clearNearbyBullets(px, py, 72);
@@ -1203,7 +1241,7 @@ export class World {
       e.dead = true;
       e.fadeOut = 0.15;
     }
-    this.enemyBullets.clear();
+    this.pendingSpawns.length = 0;
   }
 
   /** 清掉半径内的敌人（MISS 复活保护） */
@@ -1446,7 +1484,11 @@ export class World {
     this.enemies.length = 0;
     this.pendingSpawns.length = 0;
     this.score = 0;
+    this.graze = 0;
+    this.route = [];
     this.coins = 0;
+    this.receivedGift = false;
+    this.shopGift = 0;
     this.kills = 0;
     this.elapsed = 0;
     this.actsCleared = 0;

@@ -136,7 +136,7 @@ describe('波次生成：经济校验', () => {
     });
     // 应该失败并记录原因
     expect(r.errors.length).toBeGreaterThan(0);
-    expect(r.errors.some((e) => e.includes('蜃銭不足'))).toBe(true);
+    expect(r.errors.some((e) => e.includes('掉落总额不足'))).toBe(true);
   });
 
   it('经济下限满足时一次通过', () => {

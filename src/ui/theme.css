@@ -9,14 +9,14 @@
   --reading: TowerSerif, "Songti SC", SimSun, serif;
   --display: TowerBrush, var(--reading);
   --brush: url('/art/ornaments/stroke.svg') center / 100% 100% no-repeat;
-  --bloom: url('/art/ornaments/lycoris.svg') right bottom / contain no-repeat;
+  --bloom: url('/art/ornaments/nacre.svg') right bottom / contain no-repeat;
   --paper: url('/art/ornaments/paper.svg');
   --seal: url('/art/ornaments/seal.svg') center / contain no-repeat;
 }
 body, #menu-root, #top-status, .shop-panel { font-family: var(--reading); }
 body { font-variant-numeric: tabular-nums; }
 .sc:not(.sc-title) {
-  background: linear-gradient(120deg, #101022c7, #141124db 60%, #27101b99), url('/art/ui/title_bg.png') center / cover;
+  background: linear-gradient(120deg, #0c0c21eb, #131328ee 60%, #130d26bc), url('/art/mirage/title.webp') center / cover;
 }
 .sc::before { opacity: .1; }
 .sc::after, .bf-left::before, .bf-right::before {
@@ -24,16 +24,18 @@ body { font-variant-numeric: tabular-nums; }
   background: var(--bloom); opacity: .32; pointer-events: none;
 }
 .sc-title {
-  background: linear-gradient(90deg, #090817ef, #0e0d228a 32%, transparent 60%),
-    url('/art/ui/title_bg.png') calc(68vw - max(72.5vw, 88vh)) 48% / max(145vw, 176vh) auto no-repeat, #090919;
+  background: linear-gradient(90deg, #060720a6, #0b0a225e 37%, transparent 62%),
+    url('/art/mirage/title.webp') 72% 38% / cover no-repeat, #090919;
+  overflow: hidden;
 }
-.sc-title::before {
-  display: block; width: min(31vw, 51vh); aspect-ratio: 1; border-radius: 50%;
-  inset: 38% auto auto 68%; transform: translate(-50%,-50%);
-  background: var(--paper), linear-gradient(163deg, #ffdc95, #c95a57 55%, #7d1d3d);
-  opacity: .64; mix-blend-mode: screen; mask-image: linear-gradient(170deg,#000 5%, #0008 70%,transparent);
+.sc-title::after {
+  inset: 61% auto auto 50%; width: 45vw; height: 39%; aspect-ratio: auto; opacity: .55;
+  background: repeating-linear-gradient(178deg, #fff0 0 9px, #fff6c989 10px, transparent 11px 16px);
+  mask-image: radial-gradient(ellipse 40% 74% at 50% 22%, #000 10%, transparent 99%);
+  animation: shimmer 8s ease-in-out infinite alternate;
 }
-.sc-title::after { opacity: .93; width: min(44vw, 74vh); bottom: -8vh; right: -3vw; }
+@keyframes shimmer { to { transform: translateY(9%) scaleX(1.19); opacity: .16; } }
+.sc:not(.sc-title)::after { opacity: .24; }
 .t-wrap { margin-right: 41vw; gap: 0; }
 .t-main {
   display: flex; align-items: baseline; padding: 0; background: none; color: #fff1ce;
@@ -64,7 +66,7 @@ body { font-variant-numeric: tabular-nums; }
 .m-label { font: inherit; letter-spacing: .14em; }
 .m-sub, .focused.m-row .m-sub { color: #d5bdba; font: italic .62em Georgia, serif; letter-spacing: .09em; }
 .m-mark { display: none; }
-kbd, .pv-btn kbd {
+kbd {
   color: var(--gold); font: 600 1.08em Georgia, var(--reading); min-width: 0; padding: 0 .48em 0 0;
   background: none; border: 0; border-radius: 0;
 }
@@ -78,17 +80,6 @@ kbd, .pv-btn kbd {
 }
 :is(.c-title,.d-title,.l-title,.m-head,.o-head,.r-head)::after {
   content: ''; display: inline-block; width: .61em; height: .68em; background: var(--seal); transform: rotate(6deg);
-}
-.sc-diff { gap: 9vh; }
-.d-stage { width: min(84vw, 1060px); gap: 3vw; }
-.d-arrow { font: italic min(1.8vw, 3vh) Georgia, var(--reading); color: #c4a8a5; width: 8em; text-align: center; }
-.d-name, .d-center.focused .d-name {
-  font: italic min(6vw,10vh) Georgia, serif; color: #ffe8bd; filter: none; background: none; letter-spacing: .04em;
-}
-.d-cn { margin-top: 2vh; font: min(3vw,4vh) var(--display); color: #ecd5c9; text-shadow: none; }
-.d-center::before {
-  content: ''; position: absolute; z-index: -1; left: 50%; top: 50%; width: min(34vw,54vh); aspect-ratio: 1;
-  background: var(--paper), #92223770; transform: translate(-50%,-50%); border-radius: 50%; opacity: .67;
 }
 .c-body { width: min(1000px, 89vw); max-height: min(73vh, 690px); gap: 5vw; align-items: center; }
 .c-portrait, .c-portrait.focused {
@@ -161,7 +152,7 @@ kbd, .pv-btn kbd {
 .l-d-name { font-size: 3vh; letter-spacing: .05em; }
 .l-d-big { width: min(32vh,100%); align-self: center; flex-shrink: 0; }
 #overlay { z-index: 150; }
-#stage.hidden ~ :is(#hand-area,#card-detail,#top-status,#bottom-left,#passive-slots,#pile-bar,#deck-btn,#act-banner,#run-seed) { visibility: hidden; }
+#stage.hidden ~ :is(#hand-area,#card-detail,#top-status,#bottom-left,#passive-slots,#pile-bar,#act-banner,#run-seed) { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
@@ -226,8 +217,8 @@ body { padding: 0; }
 
 /* 飘花沿塔侧落下，避开菜单文字。 */
 .sc-title .falling { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.falling i { position: absolute; top: -5vh; left: 62%; width: 1.6vh; height: .54vh;
-  background: #d4584d; border-radius: 100% 0; animation: petals 14s -5s linear infinite; }
+.falling i { position: absolute; top: -5vh; left: 62%; width: 1vh; height: .42vh;
+  background: #f4c580; box-shadow: 0 0 5px #fff9; border-radius: 100% 0; animation: petals 14s -5s linear infinite; }
 .falling i:nth-child(2) { left: 82%; animation-delay: -9s; }
 .falling i:nth-child(3) { left: 69%; animation-delay: -11s; scale: .69; }
 .falling i:nth-child(4) { left: 90%; animation-delay: -4s; scale: 1.15; }
@@ -260,3 +251,16 @@ body { padding: 0; }
 .dc-count, .dc-text, .dc-cost, .deck-close-hint, .deck-stats { font-size: clamp(12px, 1.7vh, 16px); }
 .dc-text { color: #d9cfe0; }
 .dc-cost, .deck-stats b { color: var(--gold); }
+
+.coin-mark {
+  display: inline-block; width: 1.28em; aspect-ratio: 1; vertical-align: -.28em;
+  background: url('/art/ornaments/coin.svg') center / contain no-repeat;
+  filter: drop-shadow(0 1px 1px #28132b75);
+}
+.shop-gift { color: #832a21; font: min(2.1vh,1.55vw) var(--reading); }
+.shop-coins .coin-mark { width: 1.65em; }
+
+.shop-aside { position: absolute; right: 4.5%; bottom: 2.8vh; color: #704333; font: min(1.12vw, 1.69vh) var(--reading); }
+.shop-panel:has(.shop-hint.warn, .shop-book[hidden]) .shop-aside { display: none; }
+
+.r-epilogue { color: #e4cfb5; font: 1.85vh var(--reading); letter-spacing: .09em; }

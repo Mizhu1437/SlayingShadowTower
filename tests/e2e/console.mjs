@@ -49,6 +49,7 @@ try {
   // 手牌在标题画面下方也会渲染。等新局确实完成初始化，避免在过场按键。
   await p.waitForFunction(() => document.querySelector('#run-seed').textContent.includes('20261026') &&
     !document.querySelector('#fade.on'));
+  await p.waitForSelector('#interlude.battle', {state:'attached'});
   await press('Backquote');
   await input.waitFor({ state: 'visible', timeout: 5000 });
   await cmd('god on');
@@ -87,6 +88,9 @@ try {
   await p.waitForSelector('.shop-hint.warn');
   await snap('shop-warning');
   await press('x');
+  await p.waitForSelector('#interlude.summary');
+  await p.waitForTimeout(400);
+  await press('z');
   await p.waitForFunction(() => document.documentElement.dataset.act === '3');
   assert.deepEqual(errors, []);
   console.log('OK', base, '字体 / 发布版控制台 / 历史 / 抽牌 / 跳幕 / 商店 / 未暴露调试对象');

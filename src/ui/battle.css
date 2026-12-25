@@ -1,25 +1,25 @@
 /* 两栏对称，舞台与牌扇之间留一条安全带。 */
 :root {
-  --scene: #9786d8;
+  --scene: #769de8;
   --panel: min(calc(var(--field-x) * .74), 32vh, 370px);
   --inset: calc((var(--field-x) - var(--panel)) / 2);
   --label: clamp(11px, min(1.74vh, 1.3vw), 20px);
 }
-:root[data-act="2"] { --scene: #75caff; }
-:root[data-act="3"] { --scene: #cd84ea; }
-:root[data-act="4"] { --scene: #ff9a60; }
+:root[data-act="2"] { --scene: #60cdc6; }
+:root[data-act="3"] { --scene: #eb98ce; }
+:root[data-act="4"] { --scene: #ffcd83; }
 #battle-frame {
-  --frame: #eacf9566;
-  --fade: color-mix(in srgb, var(--scene) 16%, transparent);
+  --frame: color-mix(in srgb, var(--scene) 46%, #eacf9577);
+  --fade: color-mix(in srgb, var(--scene) 23%, transparent);
 }
 .bf-left, .bf-right {
   flex: 1 1 0; position: relative; overflow: hidden;
   background: radial-gradient(ellipse at right, var(--fade), transparent 84%),
-    linear-gradient(#0a0b1bc9, #10132bd9 46%, #090a18ed), url('/art/ui/title_bg.png') 8% center / cover;
+    linear-gradient(#0a0b1bc9, #10132bd9 46%, #090a18ed), url('/art/mirage/title.webp') 9% center / cover;
 }
 .bf-right { transform: scaleX(-1); }
 .bf-left::before, .bf-right::before {
-  width: 92%; opacity: .16; bottom: -5vh; right: 14%; transform: scaleX(-1);
+  width: 82%; opacity: .23; bottom: 1vh; right: 48%; transform: rotate(-19deg);
 }
 .bf-left::after, .bf-right::after {
   content: ''; width: 100%;
@@ -44,11 +44,11 @@
   mask: linear-gradient(90deg, black, transparent 7%, transparent 93%, black)
     intersect, linear-gradient(black, transparent 5%, transparent 95%, black);
 }
-.bf-title, #card-detail, #bottom-left, #passive-slots, #top-status, #act-banner, #run-seed, #deck-btn {
+.bf-title, #card-detail, #bottom-left, #passive-slots, #top-status, #act-banner, #run-seed {
   position: fixed; width: var(--panel); left: var(--inset);
   font: var(--label)/1.6 var(--reading); color: #dde0f1; z-index: 26;
 }
-#top-status, #act-banner, #run-seed, #deck-btn { left: auto; right: var(--inset); }
+#top-status, #act-banner, #run-seed { left: auto; right: var(--inset); }
 .bf-title, #act-banner {
   top: 5vh; height: 11vh; display: flex; flex-direction: column;
   justify-content: center; align-items: center; text-align: center; transform: none;
@@ -84,23 +84,33 @@
 .ts-diff { color: var(--gold); text-shadow: none; font-size: min(3.65vh, 2.68vw); }
 #pilot { color: var(--accent); letter-spacing: .17em; margin-bottom: 1vh; }
 .ts-num { color: #f1ebff; text-shadow: none; }
-.ts-coin { margin-left: auto; }
+.ts-coin { margin-right: auto; width: 1.5em; height: 1.5em; }
 .ts-wave-block { width: 100%; min-width: 0; gap: 1vh; }
 .ts-wave-num { color: #cad0eb; font: inherit; letter-spacing: .1em; }
 .ts-wave-bar { width: 100%; height: 4px; background: #beb3ee1a; }
 .ts-wave-fill { background: linear-gradient(90deg, var(--scene), var(--gold)); }
 #run-seed { top: 71vh; letter-spacing: .1em; }
-#pile-bar { bottom: 5vh; left: var(--inset); right: var(--inset); }
-#pile-bar .pv-btn, #deck-btn {
-  font: var(--label) var(--reading); color: #d3d2ec; text-align: left;
-  padding: .6em 0; border: 0; border-top: 1px solid var(--line); border-radius: 0;
-  background: transparent; width: var(--panel); display: flex; align-items: center; gap: .8em;
+/* 牌堆入口只保留符札、数量和当前键位。 */
+#pile-bar {
+  --tile: min(8.6vh, calc(var(--field-x) * .31));
+  position:fixed; inset:auto var(--inset) 1.7vh; display:flex; z-index:40;
+  align-items:flex-end; gap:calc(var(--panel) * .14); pointer-events:none;
 }
-#deck-btn { bottom: 12vh; }
-.pv-btn b { margin-left: auto; }
-.pv-btn kbd { font: italic 1.15em Georgia,serif; color: var(--gold); letter-spacing: .06em; }
+.pv-btn { position:relative; width:var(--tile); text-align:center; color:#ffe5ad; }
+.pv-btn[data-tab="discard"] { margin-right:auto; color:#ffc7a2; }
+.pv-btn[data-tab="draw"] { color:#bfeaff; }
+.pv-btn svg { display:block; width:100%; filter:drop-shadow(0 3px 4px #070314a6); transition:transform .16s, filter .16s; }
+.pv-btn.active svg { transform:translateY(-.5vh); filter:drop-shadow(0 0 .65vh currentColor); }
+#pile-bar .pv-btn kbd {
+  display:block; padding:0; font:italic clamp(12px,1.92vh,24px)/1.1 Georgia,serif; color:currentColor;
+  text-shadow:0 1px 4px #040519; letter-spacing:.04em;
+}
+.pv-btn b {
+  position:absolute; right:-.18em; bottom:1.03em; font:bold clamp(14px,2.5vh,32px)/1 Georgia,serif;
+  color:#fff3d6; paint-order:stroke fill; -webkit-text-stroke:.24em #100e20; text-shadow:0 2px 4px #050513;
+}
+:root { --card-w: min(11.8vh, 14vw); }
 #hand-area {
-  --card-w: min(11.8vh, 14vw);
   inset: auto 0 0; width: auto; height: 12.5vh; transform: none; pointer-events: none;
 }
 #hand-area .hand-count {
@@ -139,7 +149,7 @@
 @media (max-aspect-ratio: 5/4) {
   #card-detail { font-size: min(1.68vh, 1.5vw); }
   .ab-text { font-size: 1.23vw; }
-  #hand-area { --card-w: min(11.8vh, 12vw); }
+  :root { --card-w: min(11.8vh, 12vw); }
   #top-status { gap: 1.3vh; }
 }
 /* Q/E查看时战斗仍在进行，面板随侧栏宽度和窗口大小自动调整。 */
@@ -149,7 +159,7 @@
   background: var(--paper), #121022; background-blend-mode: soft-light;
 }
 #pile-viewer[data-anchor="right"] { right: var(--inset); left: auto; }
-#pile-bar .pv-btn.active, .pv-head { color: var(--gold); border-color: var(--line); }
+.pv-head { color: var(--gold); border-color: var(--line); }
 .pv-head { font-size: inherit; }
 .pv-card { overflow-wrap: anywhere; flex-shrink: 0; background: transparent; border: 0; border-radius: 0; gap: .35em; }
 .pv-card + .pv-card { border-top: 1px solid var(--line); }
@@ -159,7 +169,7 @@
 /* 竖窗将主要资源放在上沿，避免侧栏侵入战场。 */
 @media (aspect-ratio < 1) {
   :root { --panel: 44vw; --inset: 4vw; --label: min(3vw, 1.65vh); }
-  #stage .bf-title, #act-banner, #run-seed, #passive-slots, #deck-btn, #pile-bar,
+  #stage .bf-title, #act-banner, #run-seed, #passive-slots, #pile-bar,
   #card-detail p, .equation, .key-hint, #top-status .ts-row:nth-child(n+5), .ts-wave-block { display: none; }
   #top-status, #card-detail { top: 1vh; padding: .7vh 0; gap: .5vh; border: 0; }
   #bottom-left { top: 14vh; }

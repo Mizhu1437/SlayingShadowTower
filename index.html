@@ -831,55 +831,6 @@
     .dc-input-row input:focus { border-color: #2ea44f; }
 
     /* ── 牌堆查看 ── */
-    /*
-     * 牌堆按钮：抽牌堆贴右下、弃牌堆贴左下、卡组在中间。
-     * 位置由 main.ts 的 syncLayout 计算（跟随战斗区）。
-     */
-    /*
-     * 两个按钮分别贴战斗框左右下角，而不是挤在中间 ——
-     * 中间是手牌区，挤在一起会重叠。
-     * 具体 left / right 由 main.ts 的 syncLayout 计算。
-     */
-    #pile-bar {
-      position: fixed;
-      /* left/padding 由 syncLayout 按装饰栏宽度设置 */
-      top: auto;
-      bottom: 14px;
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      gap: 8px;
-      z-index: 40;
-      pointer-events: none;
-    }
-    #pile-bar .pv-btn { pointer-events: auto; }
-
-    /* 卡组按钮：手牌数右侧 */
-    #deck-btn {
-      position: fixed;
-      pointer-events: auto;
-      z-index: 40;
-      padding: 5px 12px;
-      font-size: calc(11px * var(--ui-scale, 1));
-    }
-    #pile-bar .pv-btn[data-tab="draw"] { order: 3; }
-    #pile-bar .pv-btn[data-tab="discard"] { order: 1; }
-    #pile-bar .pv-btn[data-tab="all"] { order: 2; }
-    .pv-btn {
-      padding: 6px 12px;
-      background: #101526;
-      border: 1px solid #26304d;
-      border-radius: 4px;
-      color: #9aa7c2;
-      font: inherit;
-      font-size: 11px;
-      cursor: pointer;
-      transition: border-color .12s, background .12s;
-    }
-    .pv-btn:hover { border-color: #6b8cff; background: #1a2140; }
-    .pv-btn.active { border-color: #6b8cff; background: #1e2a52; color: #d0e0ff; }
-    .pv-btn b { color: #ffd479; margin-left: 3px; }
-
     .pile-viewer {
       position: fixed;
       right: 14px;
@@ -1402,7 +1353,7 @@
           rgba(4, 6, 12, 0.18) 0%,
           rgba(4, 6, 12, 0.72) 62%,
           rgba(4, 6, 12, 0.92) 100%),
-        url('/art/ui/title_bg.png') center / cover no-repeat,
+        url('/art/mirage/title.webp') center / cover no-repeat,
         #04060c;
     }
     .t-wrap {
@@ -1492,111 +1443,7 @@
       letter-spacing: 1px;
     }
 
-    /* ══ ② 难度（横向轮播）══ */
-    .sc-diff {
-      background:
-        radial-gradient(ellipse at 50% 30%, rgba(30, 22, 60, 0.55) 0%, rgba(4, 6, 12, 0.95) 70%),
-        #04060c;
-    }
-    .sc-diff {
-      flex-direction: column;
-      gap: 30px;
-    }
-    .d-head { text-align: center; }
-    .d-title {
-      display: inline-block;
-      padding: 6px 46px;
-      background: rgba(0, 0, 0, 0.68);
-      color: #e8eeff;
-      font-size: 22px;
-      letter-spacing: 12px;
-      border-top: 1px solid rgba(120, 150, 200, 0.35);
-      border-bottom: 1px solid rgba(120, 150, 200, 0.35);
-    }
-
-    .d-stage {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 46px;
-      width: min(1200px, 96vw);
-    }
-    .d-arrow {
-      flex: 0 0 auto;
-      font-size: 17px;
-      letter-spacing: 2px;
-      color: rgba(150, 170, 210, 0.32);
-      white-space: nowrap;
-      transition: color 160ms;
-    }
-    .d-center {
-      flex: 1 1 auto;
-      text-align: center;
-      padding: 10px 20px;
-      transition: transform 160ms;
-    }
-    .d-center.focused { transform: scale(1.03); }
-
-    /*
-     * 难度切换的滑动。
-     *
-     * 原来是直接换文本，像瞬移。
-     * 现在旧的向左/右退出、新的从另一侧进入，形成"轮播"的连续感。
-     * 方向由 dir-left / dir-right 两个类决定，JS 只切换类名。
-     */
-    .d-center.slide-out-left  { animation: dOutLeft 150ms ease-in both; }
-    .d-center.slide-out-right { animation: dOutRight 150ms ease-in both; }
-    .d-center.slide-in-left   { animation: dInLeft 210ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
-    .d-center.slide-in-right  { animation: dInRight 210ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
-
-    @keyframes dOutLeft  { to { opacity: 0; transform: translateX(-46px) scale(0.97); } }
-    @keyframes dOutRight { to { opacity: 0; transform: translateX(46px) scale(0.97); } }
-    @keyframes dInLeft   { from { opacity: 0; transform: translateX(-46px) scale(0.97); } }
-    @keyframes dInRight  { from { opacity: 0; transform: translateX(46px) scale(0.97); } }
-
-    .d-name {
-      font-family: "Centaur", "Sitka Display", "Bookman Old Style", Georgia, serif;
-      font-style: italic;
-      font-size: 92px;
-      letter-spacing: 4px;
-      line-height: 1;
-      background: linear-gradient(180deg, #ffffff 0%, #bfe6ff 45%, #5f9fd0 100%);
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-      filter: drop-shadow(0 0 26px rgba(120, 190, 255, 0.5));
-    }
-    .d-center.focused .d-name {
-      filter: drop-shadow(0 0 38px rgba(150, 215, 255, 0.85));
-    }
-    .d-cn {
-      margin-top: 6px;
-      font-family: "KaiTi", "楷体", "STKaiti", serif;
-      font-size: 22px;
-      letter-spacing: 5px;
-      color: #dbe7ff;
-      text-shadow: 0 0 14px rgba(120, 170, 240, 0.65);
-    }
-    .d-desc { margin-top: 10px; font-size: 12px; color: #7d8aa8; letter-spacing: 1px; }
-    .d-mods {
-      margin-top: 16px;
-      display: flex;
-      gap: 20px;
-      justify-content: center;
-      font-size: 11px;
-      color: #8894b0;
-      font-variant-numeric: tabular-nums;
-    }
-    .d-mod b { color: #6f7d9c; font-weight: 400; margin-right: 3px; }
-    .d-foot {
-      font-family: "KaiTi", "楷体", "STKaiti", serif;
-      font-size: 15px;
-      color: #8b98b8;
-      letter-spacing: 4px;
-      text-shadow: 0 0 10px rgba(120, 150, 210, 0.35);
-    }
-
-    /* ══ ③ 机体 ══ */
+    /* ══ ③ 机体选择 ══ */
     .sc-char {
       flex-direction: column;
       gap: 16px;
@@ -2323,6 +2170,7 @@
   </style>
   <link rel="stylesheet" href="/src/ui/theme.css">
   <link rel="stylesheet" href="/src/ui/battle.css">
+  <link rel="stylesheet" href="/src/ui/scenes.css">
 </head>
 <body>
 
@@ -2348,11 +2196,12 @@
 
   <div id="act-banner">
     <img class="ab-frame" id="act-banner-img" src="./art/ui/act_banner_1.png" alt="" />
-    <div class="ab-text" id="act-name">第一幕　妖怪之山 · 流言</div>
+    <div class="ab-text" id="act-name"></div>
   </div>
 
   <!-- 右侧空白区：状态，一行一组 -->
   <div id="top-status">
+    <div class="score-line"><span>得分</span><b id="score">0</b></div>
     <div class="ts-diff" id="ts-diff">NORMAL</div>
     <div id="pilot"></div>
     <div class="ts-row">
@@ -2364,33 +2213,26 @@
       <span class="ts-spells" id="spell-row"></span>
     </div>
     <div class="ts-row">
-      <span class="ts-label">蜃銭</span>
-      <img class="ts-coin" src="./art/ui/coin_icon.png" alt="" />
+      <img class="ts-coin" src="./art/ornaments/coin.svg" alt="余额" />
       <span class="ts-num" id="coins">0</span>
     </div>
     <div class="ts-row">
-      <span class="ts-label">击破</span>
-      <span class="ts-num" id="kills">0</span>
+      <span class="ts-label">Graze</span>
+      <span class="ts-num" id="graze">0</span>
     </div>
-    <div class="ts-row">
-      <span class="ts-label">得分</span>
-      <span class="ts-num" id="score">0</span>
-    </div>
-
     <div class="ts-wave-block">
       <div class="ts-wave-num" id="wave">WAVE 1 / 12</div>
-      <div class="ts-wave-bar"><div class="ts-wave-fill" id="wave-bar"></div></div>
+      <div class="ts-wave-bar"><div class="ts-wave-fill" id="wave-bar"></div><div id="wave-marks"></div></div>
     </div>
   </div>
 
-  <!-- 左下：灵力 + 符卡（参考图那种图标排，素材是现成的） -->
+  <!-- 手牌左侧：当前灵力与下一点的回复进度 -->
   <div id="bottom-left">
     <div class="bl-group">
       <span class="bl-label">灵力</span>
       <div class="bl-pips" id="energy-pips"></div>
     </div>
-    <!-- 过载 / 能量提示：紧贴灵力右侧 -->
-    <div class="bl-status" id="bl-status"></div>
+    <div id="energy-track" role="progressbar" aria-label="灵力回复" aria-valuenow="0"><i></i></div>
   </div>
 
   <!-- 战斗框内右上角：仅道中倒计时 10s 内或 BOSS 战显示 -->
@@ -2398,10 +2240,12 @@
 
   <aside id="card-detail"></aside>
   <div id="run-seed"></div>
-  <div id="hand-area"></div>
-
-  <!-- 键盘操作提示 -->
-  <button id="deck-btn" class="pv-btn"><kbd>Tab</kbd> 卡组 <b id="pv-count-all">0</b></button>
+  <div id="hand-area">
+    <div class="hand-count">
+      <span id="hand-size"></span>
+      <div class="bl-status" id="draw-status"></div>
+    </div>
+  </div>
 
   <!-- 隐藏数据源：fps 只用来看性能，不显示 -->
   <div id="hud-data" style="display:none">
