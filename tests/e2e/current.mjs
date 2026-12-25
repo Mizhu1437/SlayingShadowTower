@@ -87,9 +87,24 @@ try {
   await wait(() => document.querySelector('#deck-overlay.hidden'));
   await p.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   assert.equal(await p.evaluate(() => window.__world.spell.cards), 3);
-  assert.equal(await p.evaluate(() => window.__world.deck.pile.handSize), 3);
+  // 截图与按键可能跨过5秒自动抽牌。核对弃牌身份、抽牌堆与手牌合计，
+  // 同时确认Tab内按下的Z没有消耗卡牌。
+  const piles = () => p.evaluate(() => {
+    const { pile, selectedCard } = window.__world.deck;
+    return {
+      stock: pile.drawCount + pile.handSize,
+      discard: pile.discardCards.map(c => c.id),
+      selected: selectedCard?.id,
+    };
+  });
+  const before = await piles();
+  assert.deepEqual(before.discard, []);
+  assert.ok(before.selected);
   await press('z');
-  await wait(() => window.__world.deck.pile.handSize === 2);
+  await wait(() => window.__world.deck.pile.discardCount > 0);
+  const after = await piles();
+  assert.deepEqual(after.discard, [before.selected]);
+  assert.equal(after.stock, before.stock - 1);
   await press('x');
   await wait(() => window.__world.spell.cards === 2);
   await p.evaluate(() => {
